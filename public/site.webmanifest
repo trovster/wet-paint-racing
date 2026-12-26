@@ -1,0 +1,12 @@
+{
+  "name": "Wet Paint Racing",
+  "short_name": "Wet Paint",
+  "description": "Leave your mark on every corner.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#f4efe6",
+  "icons": []
+}

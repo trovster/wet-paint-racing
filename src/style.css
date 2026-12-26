@@ -1,0 +1,7 @@
+html, body { height: 100%; height: 100dvh; margin: 0; overflow: hidden; background: #f4efe6; color: #3a4a7a; font-family: system-ui, sans-serif; overscroll-behavior: none; user-select: none; -webkit-touch-callout: none; }
+#app { position: fixed; inset: 0; }
+.standalone #app { position: absolute; height: var(--app-h, 100%); }
+.soon { height: 100%; display: grid; place-content: center; text-align: center; gap: .5rem; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.soon h1 { margin: 0; font-size: clamp(2rem, 9vw, 4rem); }
+.soon p { margin: 0; }
+.soon small { opacity: .6; }
