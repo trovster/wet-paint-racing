@@ -2,8 +2,8 @@ import { clamp, lerp, smooth, wrap } from './Noise.ts'
 
 export interface Controls { /** -1 left to 1 right */ steer: number; throttle: number; brake: number; /** The handbrake. */ drift: boolean; /** Only loosens the tyres, without dragging them. Rivals do this, as they're timed to keep a race close. */ light?: boolean }
 export const CAR = {
-  top: 26, // m/s
-  accel: 17, // m/s², from a standstill
+  top: 23, // m/s
+  accel: 15, // m/s², from a standstill
   brake: 30, // m/s²
   turn: 3.3, // fastest turn (rad/s)
   length: 2.7, // m

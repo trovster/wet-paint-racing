@@ -112,11 +112,12 @@
         <div class="chip cover"><span id="mine"></span><span id="shares" aria-hidden="true"></span></div>
       </div>
       <div id="controls" data-in="playing">
-        <div id="stick" role="img" aria-label="Steering: push the way you want to go"><i></i></div>
+        <div id="steer" role="img" aria-label="Steering: hold the left or the right half"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15.5M13 5l7 7-7 7"/></svg></div>
         <button id="pot" type="button" hidden><span></span></button>
         <div id="brake" class="pedal" role="button" aria-label="Brake"><span>Brake</span></div>
         <div id="drift" class="pedal" role="button" aria-label="Drift"><span>Drift</span></div>
       </div>
+      <p id="you" data-in="playing" aria-hidden="true">You</p>
       <p id="toast" role="status"><strong></strong><span></span></p>
       <p id="hint" data-in="playing"></p>
 
@@ -138,7 +139,7 @@
         <div class="card">
           <h2 id="paused-h">Paused</h2>
           <dl class="keys mouse"><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>steer</dd></div><div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>go, brake and reverse</dd></div><div><dt><kbd>Space</kbd></dt><dd>handbrake: paints, but slows you</dd></div><div><dt><kbd>Shift</kbd></dt><dd>use a pot</dd></div><div><dt><kbd>M</kbd></dt><dd>sound</dd></div></dl>
-          <p class="touch">Push the stick the way you want to go. Hold Drift to paint, but it slows you down. Hold Brake to stop, and then to reverse. Tap a pot to use it.</p>
+          <p class="touch">Hold ← or → to steer. Hold Drift to paint, but it slows you down. Hold Brake to stop, and then to reverse. Tap a pot to use it.</p>
           <div class="stack"><button id="resume" class="main" type="button">Carry on</button><button id="done" type="button">Finish the painting</button><button id="restart" type="button">Start again</button><button id="leave" type="button">Leave</button></div>
         </div>
       </section>

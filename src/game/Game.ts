@@ -40,7 +40,7 @@ export class Game {
   private view = new Overhead()
   private ui: UI
   private input = new Input()
-  private haptics = new Haptics($('stick'), $('drift'), $('brake'))
+  private haptics = new Haptics($('steer'), $('drift'), $('brake'))
   private sound?: Sound
   private muted = loadMuted()
   private state: State = 'title'
@@ -89,7 +89,7 @@ export class Game {
     canvas.addEventListener('webglcontextlost', e => e.preventDefault(), { signal }); canvas.addEventListener('webglcontextrestored', () => location.reload(), { signal })
     new ResizeObserver(() => this.resize()).observe(canvas); this.resize()
 
-    this.input.bindStick($('stick')); this.input.bind($('drift'), 'drift'); this.input.bind($('brake'), 'brake')
+    this.input.bindSteer($('steer')); this.input.bind($('drift'), 'drift'); this.input.bind($('brake'), 'brake')
     $('pot').addEventListener('pointerdown', e => { e.preventDefault(); this.input.tap('use') })
     const press = (id: string, act: () => void) => { const b = $(id); this.haptics.button(b); b.addEventListener('click', () => { this.sound?.tap(); act() }, { signal }) }
     press('start', () => this.play()); press('resume', () => this.resume()); press('restart', () => this.going ? void this.goOn(this.going) : this.play()); press('leave', () => this.title()); press('done', () => { this.board.race.end(); this.resume() })
@@ -119,7 +119,7 @@ export class Game {
   private resize() {
     const canvas = this.gl.domElement, w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
-    this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.view.resize(w, h); this.view.thumbs = h > w && this.ui.root.classList.contains('touching') ? 0.22 : 0
+    this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.view.resize(w, h); const touching = this.ui.root.classList.contains('touching'); this.view.thumbs = touching && h > w ? 0.22 : 0; this.view.low = touching && h <= w ? 130 / h : 0
     if (this.board) this.render(0)
   }
   /** A fresh sheet of paper. */
@@ -143,7 +143,7 @@ export class Game {
     this.after = 0; this.result = undefined; this.kept = this.layer = this.going = undefined; this.name(''); this.slidYet = 0
     this.show('playing'); this.sound?.setActive(true); this.ui.hud(this.board.race)
     if (this.mode === 'doodle') this.ui.toast('Doodle', SHEETS.find(s => s.id === this.sheet)!.name)
-    if (this.mode === 'doodle') this.ui.hint('Paint what you like, then pause to finish'); else if (loadRaces() < 3) this.ui.hint(this.ui.root.classList.contains('touching') ? 'Push the stick the way you want to go. Hold Drift to paint, but it slows you down.' : '↑ to go, ← → to steer. Hold Space to drift and paint, but it slows you down.'); else this.ui.hint('')
+    if (this.mode === 'doodle') this.ui.hint('Paint what you like, then pause to finish'); else if (loadRaces() < 3) this.ui.hint(this.ui.root.classList.contains('touching') ? 'Hold ← or → to steer. Hold Drift to paint, but it slows you down.' : '↑ to go, ← → to steer. Hold Space to drift and paint, but it slows you down.'); else this.ui.hint('')
   }
   private name(to: string) { this.called = to; $<HTMLInputElement>('name').value = to }
   /** Back to a painting, with no rivals and no clock, whatever it was before. */
@@ -253,7 +253,7 @@ export class Game {
     const { board, state } = this, { race } = board, { you } = race
     if (state === 'playing') {
       if (this.input.took('use')) race.use(you)
-      board.update(dt, step => this.input.controls(step, you.car))
+      board.update(dt, step => this.input.controls(step))
     } else if (state === 'title') { board.update(dt); if (race.time > SHOWING) this.backdrop() }
     else if (state === 'ending') {
       const was = this.after; this.after += dt; board.update(dt)
@@ -265,8 +265,12 @@ export class Game {
     if (this.state === 'playing') this.drive(dt)
     if (state !== 'paused' || !dt) board.draw(dt, this.view.camera)
     const whole = state !== 'playing' && state !== 'paused' && !(state === 'ending' && this.after < LEAVE), { right, bottom } = this.ui.cover()
-    this.view.follow(dt, you.car, whole, right, bottom, this.still.matches || !dt)
+    // It waits until you're moving, or the view would slip back as you set off.
+    this.view.follow(dt, you.car, race.mode !== 'doodle' && race.time < 2, whole, right, bottom, this.still.matches || !dt)
     this.gl.render(board.scene, this.view.camera)
+    // Your name, for as long as there's a ring round your car. It's off to the side of the road, away from the others.
+    const { style } = $('you'), go = board.paper.go.value; style.opacity = String(go)
+    if (go) { const { x, z, yaw } = you.car, c = Math.cos(yaw), s = Math.sin(yaw), beside = Math.abs(c) > Math.abs(s), nx = beside ? Math.sign(c) : 0, nz = beside ? 0 : Math.sign(s), at = new Vector3(x + nx * 2.4, 0, z + nz * 2.4).project(this.view.camera); style.left = `${(at.x + 1) * 50}%`; style.top = `${(1 - at.y) * 50}%`; style.translate = `${(nx - 1) * 50}% ${(nz - 1) * 50}%` }
   }
 
   /** The numbers, the sounds and the feel of driving. */

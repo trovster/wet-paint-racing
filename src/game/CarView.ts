@@ -77,7 +77,7 @@ export class CarView {
   update(ahead: number, dt: number) {
     const { car, controls } = this.racer
     this.group.position.set(car.x + Math.sin(car.course) * car.speed * ahead, 0, car.z - Math.cos(car.course) * car.speed * ahead); this.group.rotation.y = -car.yaw
-    const ease = 1 - Math.exp(-10 * dt), roll = Math.max(-0.16, Math.min(0.16, Math.sin(car.slip) * 0.2 + controls.steer * 0.04 * car.speed / 26))
+    const ease = 1 - Math.exp(-10 * dt), roll = Math.max(-0.16, Math.min(0.16, Math.sin(car.slip) * 0.2 + controls.steer * 0.04 * car.speed / CAR.top))
     this.lean.rotation.z += (roll - this.lean.rotation.z) * ease; this.lean.rotation.x += ((car.braking ? -0.05 : car.kick > 0 ? 0.07 : 0) - this.lean.rotation.x) * ease
     for (const w of this.front) w.rotation.y += (-controls.steer * 0.42 + car.slip * 0.4 - w.rotation.y) * ease
     // The light always comes from the top left, whichever way the car points.

@@ -1,7 +1,7 @@
 import { DirectionalLight, Mesh, Scene } from 'three'
 import type { Camera, Texture } from 'three'
 import type { Controls } from '../sim/Car.ts'
-import { wrap } from '../sim/Noise.ts'
+import { clamp, wrap } from '../sim/Noise.ts'
 import { SHEET } from '../sim/Path.ts'
 import { Race } from '../sim/Race.ts'
 import type { Mode, Options } from '../sim/Race.ts'
@@ -52,6 +52,7 @@ export class Board {
   draw(dt: number, camera: Camera) {
     const { race, paint } = this, { you } = race
     paint.update(dt); this.paper.update(camera.position); this.scenery.update(); this.clock += dt
+    this.paper.go.value = clamp(this.paper.go.value + (race.time < 0 ? dt : -dt) / 0.4)
     if (this.clock > 0.25) { this.clock = 0; this.paper.spread(race.coverage, this.left ? 1 : 0) }
     for (const c of this.cars) c.update(this.owed, dt)
     if (!this.left) for (const p of this.pots) p.update(dt)

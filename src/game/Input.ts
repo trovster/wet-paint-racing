@@ -1,5 +1,4 @@
 import type { Controls } from '../sim/Car.ts'
-import { clamp, wrap } from '../sim/Noise.ts'
 
 export type Control = 'left' | 'right' | 'go' | 'brake' | 'drift' | 'use' | 'pause' | 'mute'
 const KEYS: Record<string, Control> = {
@@ -17,8 +16,6 @@ export class Input {
   active = false
   /** Goes by itself, as there's no spare thumb for it. */
   auto = false
-  /** Where the thumbstick is pushed: x to the right, z down the page, up to 1 long. */
-  private stick?: { x: number; z: number }
 
   constructor() {
     const { signal } = this.controller
@@ -41,25 +38,17 @@ export class Input {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(type, up)
     el.addEventListener('contextmenu', e => e.preventDefault())
   }
-  /** Turns an element into a thumbstick. Its first child is the knob, and it's centred wherever the thumb comes down. */
-  bindStick(el: HTMLElement) {
-    const knob = el.firstElementChild as HTMLElement
-    let id = -1, cx = 0, cz = 0
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== id) return
-      const reach = el.clientWidth * 0.34
-      let x = (e.clientX - cx) / reach, z = (e.clientY - cz) / reach
-      const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l }
-      this.stick = { x, z }; knob.style.translate = `${x * reach}px ${z * reach}px`
+  /** One pad with an arrow at each end. Whichever half the thumb is on is held, and it can slide across. */
+  bindSteer(el: HTMLElement) {
+    const arrows = el.querySelectorAll('svg'), show = () => (['left', 'right'] as const).forEach((c, i) => arrows[i]!.classList.toggle('pressed', this.is(c)))
+    const hold = (e: PointerEvent) => {
+      if (!el.hasPointerCapture(e.pointerId)) return
+      const r = el.getBoundingClientRect(), right = e.clientX > r.left + r.width / 2, source = 'ptr:' + e.pointerId
+      this.release(right ? 'left' : 'right', source); this.press(right ? 'right' : 'left', source); show()
     }
-    const up = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; this.stick = undefined; knob.style.translate = '' } }
-    el.addEventListener('pointerdown', e => {
-      e.preventDefault()
-      if (id >= 0) return
-      const r = el.getBoundingClientRect()
-      id = e.pointerId; cx = r.left + r.width / 2; cz = r.top + r.height / 2; el.setPointerCapture(id); this.auto = true; move(e)
-    })
-    el.addEventListener('pointermove', move)
+    const up = (e: PointerEvent) => { for (const c of ['left', 'right'] as const) this.release(c, 'ptr:' + e.pointerId); show() }
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); this.auto = true; hold(e) })
+    el.addEventListener('pointermove', hold)
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(type, up)
     el.addEventListener('contextmenu', e => e.preventDefault())
   }
@@ -76,18 +65,13 @@ export class Input {
   /** Whether it has been pressed since the last time you asked. */
   took(c: Control) { return this.pressed.delete(c) }
   clear() {
-    this.held.clear(); this.pressed.clear(); this.stick = undefined; this.steer = 0
-    for (const el of document.querySelectorAll<HTMLElement>('.pressed')) el.classList.remove('pressed')
+    this.held.clear(); this.pressed.clear(); this.steer = 0
+    for (const el of document.querySelectorAll('.pressed')) el.classList.remove('pressed')
   }
-  /** Call once for each step. Steering eases towards a key, and faster back to the middle. */
-  controls(dt: number, { yaw, speed }: { yaw: number; speed: number }): Controls {
-    let target = (this.is('right') ? 1 : 0) - (this.is('left') ? 1 : 0), eager = 1
-    if (this.stick) {
-      // Push the way you want to go, and the car steers itself round to it. Backwards, that takes the other lock.
-      const { x, z } = this.stick, push = Math.hypot(x, z)
-      target = push < 0.2 ? 0 : clamp(wrap(Math.atan2(x, -z) - yaw) * 2, -1, 1) * (speed < 0 ? -1 : 1); eager = 2
-    }
-    const rate = (target === 0 || Math.sign(target) !== Math.sign(this.steer) ? 9 : 5) * eager
+  /** Call once for each step. Steering eases towards a key, more gently towards a thumb, and faster back to the middle. */
+  controls(dt: number): Controls {
+    const target = (this.is('right') ? 1 : 0) - (this.is('left') ? 1 : 0)
+    const rate = target === 0 || Math.sign(target) === -Math.sign(this.steer) ? 9 : this.auto ? 3 : 5
     this.steer += Math.sign(target - this.steer) * Math.min(Math.abs(target - this.steer), rate * dt)
     const brake = this.is('brake') ? 1 : 0
     return { steer: this.steer, throttle: brake ? 0 : this.auto || this.is('go') ? 1 : 0, brake, drift: this.is('drift') }

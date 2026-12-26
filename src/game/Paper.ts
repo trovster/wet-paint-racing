@@ -4,6 +4,7 @@ import { Coverage } from '../sim/Coverage.ts'
 import type { Race } from '../sim/Race.ts'
 import { HALF, SHEET } from '../sim/Path.ts'
 import { fieldOf } from '../sim/Sheets.ts'
+import { PIGMENTS } from '../sim/Tank.ts'
 import { LAY, paper, uniform } from './Look.ts'
 import { WORDS, pencil } from './Print.ts'
 import { soak } from './Paint.ts'
@@ -12,7 +13,7 @@ import type { Paint } from './Paint.ts'
 const FLAT = `varying vec2 p; void main() { vec4 w = modelMatrix * vec4(position, 1.); p = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const GROUND = `
 varying vec2 p;
-uniform sampler2D road; uniform vec3 sheet; uniform vec3 tint; uniform float plain; uniform vec4 start; uniform vec3 puddles[4]; uniform vec3 eye;
+uniform sampler2D road; uniform vec3 sheet; uniform vec3 tint; uniform float plain; uniform vec4 start; uniform vec4 way; uniform vec3 pen; uniform vec2 you; uniform vec3 mine; uniform float go; uniform vec3 puddles[4]; uniform vec3 eye;
 ${LAY}
 vec3 desk(vec2 p) {
   vec4 a = texture2D(noise, vec2(p.x / 90., p.y / 6.)), b = texture2D(noise, vec2(p.x / 34., p.y / 2.2));
@@ -20,6 +21,11 @@ vec3 desk(vec2 p) {
 }
 float box(vec2 p) { vec2 q = abs(p - SHEET * .5) - SHEET * .5; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 float away(vec2 p) { return texture2D(road, p / SHEET).r - ${HALF.toFixed(2)}; }
+/** Where a spot is from a point on the road: across it, and along it. */
+vec2 from(vec4 f, vec2 p) { p -= f.xy; return vec2(dot(p, vec2(f.w, f.z)), dot(p, vec2(f.z, -f.w))); }
+/** How much ink there is this far inside a stroke. It gathers at the edge. */
+float inked(float in_, float blot) { return smoothstep(-.02, .06, in_) * (.75 + (1. - smoothstep(0., .2, in_)) * .3 + (blot - .5) * .3); }
+float stroke(vec2 p, vec2 a, vec2 b) { p -= a; b -= a; return length(p - b * clamp(dot(p, b) / dot(b, b), 0., 1.)); }
 void main() {
   vec4 rough = texture2D(noise, p / 9.), fine = texture2D(noise, p / 2.3 + .37), broad = texture2D(noise, p / 47.);
   float edge = box(p) + (rough.b - .5) * .55 + (rough.g - .5) * .16 + (fine.g - .5) * .08;
@@ -39,9 +45,15 @@ void main() {
     col = dark > .5 ? mix(col, vec3(.95), line * .4) : mix(col, vec3(.3, .28, .26), line * .3 * (.5 + fine.r));
   }
   // The start line.
-  vec2 q = p - start.xy; q = vec2(dot(q, vec2(start.w, start.z)), dot(q, vec2(start.z, -start.w)));
+  vec2 q = from(start, p);
   if (abs(q.y) < .9 && abs(q.x) < ${(HALF - 0.1).toFixed(2)}) { float c = mod(floor(q.x / .6) + floor(q.y / .6 + .5), 2.); col = mix(col, dark > .5 ? vec3(.92) : vec3(.27, .25, .24), c * (.62 + .3 * fine.r) * smoothstep(.9, .86, abs(q.y))); }
   float grain = tooth(p); vec4 ink = paintAt(p);
+  // Which way to set off, and a ring round your car, in ink that lifts once the race starts.
+  if (go > 0.) {
+    vec2 a = from(way, p), tip = vec2(0., 2.5);
+    float wob = (rough.b - .5) * .3 + (fine.g - .5) * .1, arrow = .42 - min(stroke(a, vec2(0., -2.3), tip), min(stroke(a, vec2(-1.8, .6), tip), stroke(a, vec2(1.8, .6), tip)));
+    ink.rgb += (pen * inked(arrow + wob, rough.a) + mine * inked(.2 - abs(length(p - you) - 2.) + wob * .7, rough.a)) * go;
+  }
   col = lay(col, ink.rgb * (1. + grain * .55));
   float water = ink.a;
   for (int i = 0; i < 4; i++) { float r = puddles[i].z - length(p - puddles[i].xy) + (rough.b - .5) * 1.4 + (rough.g - .5) * .6; if (puddles[i].z > 0.) { float a = smoothstep(-.03, .06, r); col *= 1. - a * vec3(.17, .08, .04) - a * (1. - smoothstep(0., .22, r)) * .13; water = max(water, a * .9); } }
@@ -60,6 +72,8 @@ export class Paper {
   readonly bloom: DataTexture
   /** The name, the date and your time, along the bottom of the sheet. */
   readonly caption: Mesh<PlaneGeometry, ShaderMaterial>
+  /** How much there is of the arrow after the start line, and of the ring round your car, from 0 to 1. */
+  readonly go = uniform(0)
   private canvas = document.createElement('canvas')
   private words: CanvasTexture
   private road: DataTexture
@@ -67,7 +81,7 @@ export class Paper {
   private paint: Paint
 
   constructor(race: Race, paint: Paint) {
-    const { sheet, path } = race, start = path.at(0), field = fieldOf(sheet)
+    const { sheet, path } = race, start = path.at(0), way = path.at(4.6), field = fieldOf(sheet)
     this.paint = paint
     this.road = new DataTexture(Uint16Array.from(field, DataUtils.toHalfFloat), Coverage.cols, Coverage.rows, RedFormat, HalfFloatType)
     this.road.magFilter = this.road.minFilter = LinearFilter; this.road.needsUpdate = true
@@ -77,7 +91,7 @@ export class Paper {
       vertexShader: FLAT, fragmentShader: GROUND,
       uniforms: {
         dark, noise: uniform(paint.noise), dry: uniform(paint.dry.texture), wet: uniform(paint.wet.texture), road: uniform(this.road), sheet: paper(!!sheet.dark), tint: uniform(soak(sheet.wash)),
-        plain: uniform(sheet.gates ? 1 : 0), start: uniform([start.x, start.z, Math.sin(start.heading), Math.cos(start.heading)]), eye: uniform(new Vector3()),
+        plain: uniform(sheet.gates ? 1 : 0), start: uniform([start.x, start.z, Math.sin(start.heading), Math.cos(start.heading)]), way: uniform([way.x, way.z, Math.sin(way.heading), Math.cos(way.heading)]), pen: uniform(soak(PIGMENTS[sheet.dark ? 2 : 5].hex)), you: uniform([race.you.car.x, race.you.car.z]), mine: uniform(soak(PIGMENTS[race.you.own]!.hex)), go: this.go, eye: uniform(new Vector3()),
         puddles: uniform(Array.from({ length: 4 }, (_, i) => { const p = race.puddles[i]; return new Vector3(p?.x ?? 0, p?.z ?? 0, p?.r ?? 0) })),
       },
     }))

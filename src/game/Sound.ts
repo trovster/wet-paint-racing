@@ -1,3 +1,4 @@
+import { CAR } from '../sim/Car.ts'
 import { clamp, lerp } from '../sim/Noise.ts'
 
 const LOUD = 0.9
@@ -44,7 +45,7 @@ export class Sound {
 
   /** Call every frame, with nothing for silence. */
   update(heard?: Heard) {
-    const t = this.ctx.currentTime, to = (p: AudioParam, v: number, slow = 0.06) => p.setTargetAtTime(v, t, slow), speed = clamp((heard?.speed ?? 0) / 26, 0, 1.3), slide = heard?.slide ?? 0
+    const t = this.ctx.currentTime, to = (p: AudioParam, v: number, slow = 0.06) => p.setTargetAtTime(v, t, slow), speed = clamp((heard?.speed ?? 0) / CAR.top, 0, 1.3), slide = heard?.slide ?? 0
     to(this.whirr.gain.gain, heard ? 0.018 + 0.045 * speed : 0)
     this.whirr.tones.forEach((o, i) => to(o.frequency, (88 + 210 * speed) * [1, 2.01, 3][i]!))
     to(this.tyres.gain.gain, heard ? speed * (heard.wet ? 0.2 : 0.05) : 0); to(this.tyres.filter.frequency, 420 + 700 * speed)

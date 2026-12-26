@@ -1,10 +1,13 @@
 import { PerspectiveCamera, Vector3 } from 'three'
+import { CAR } from '../sim/Car.ts'
 import { lerp, smooth } from '../sim/Noise.ts'
 import { SHEET } from '../sim/Path.ts'
 
 const TILT = 25 * Math.PI / 180, FOV = 30
 /** What it shows from top to bottom, standing still and flat out, and at least from side to side (m). */
 const NEAR = 29, FAR = 37, ACROSS = 25
+/** Before the start it looks this far ahead, half way from you to the arrow after the line, and shows this much (m). */
+const AHEAD = 10, WAITING = 41
 
 /** Looks down at the paper from above, with the top of the page always at the top. */
 export class Overhead {
@@ -19,14 +22,16 @@ export class Overhead {
   private free = { right: 0, bottom: 0 }
   /** The share of the screen that's under your thumbs. The car stays above it. */
   thumbs = 0
+  /** The same, on its side. That only matters before the start, when you're near the bottom and can't drive out from under the buttons. */
+  low = 0
 
   resize(w: number, h: number) { this.aspect = w / h; this.camera.aspect = this.aspect; this.camera.updateProjectionMatrix() }
 
-  /** `whole` rises until the sheet fits in what `right` and `bottom` leave uncovered. */
-  follow(dt: number, car: { x: number; z: number; course: number; speed: number }, whole: boolean, right = 0, bottom = 0, still = false) {
-    const ease = (rate: number) => 1 - Math.exp(-rate * dt), fast = Math.abs(car.speed) / 26
-    this.lead.x += (Math.sin(car.course) * car.speed * 0.36 - this.lead.x) * ease(2.2); this.lead.z += (-Math.cos(car.course) * car.speed * 0.3 - this.lead.z) * ease(2.2)
-    this.tall += (lerp(NEAR, FAR, fast) - this.tall) * ease(1.1)
+  /** `waiting` is for the start. `whole` rises until the sheet fits in what `right` and `bottom` leave uncovered. */
+  follow(dt: number, car: { x: number; z: number; course: number; speed: number }, waiting: boolean, whole: boolean, right = 0, bottom = 0, still = false) {
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt), fast = Math.abs(car.speed) / CAR.top, start = WAITING + 24 * this.low
+    this.lead.x += (Math.sin(car.course) * (waiting ? AHEAD : car.speed * 0.36) - this.lead.x) * ease(2.2); this.lead.z += (-Math.cos(car.course) * (waiting ? AHEAD : car.speed * 0.3) + (waiting ? this.low / 4 * start : 0) - this.lead.z) * ease(2.2)
+    this.tall += ((waiting ? start : lerp(NEAR, FAR, fast)) - this.tall) * ease(1.1)
     this.up = still ? Number(whole) : whole ? Math.min(1, this.up + dt / 2.6) : Math.max(0, this.up - dt / 1.2)
     this.free.right += (right - this.free.right) * (still ? 1 : ease(3)); this.free.bottom += (bottom - this.free.bottom) * (still ? 1 : ease(3))
     const k = smooth(0, 1, this.up), wide = 1 - this.free.right, high = 1 - this.free.bottom

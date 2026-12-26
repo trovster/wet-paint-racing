@@ -10,7 +10,7 @@ Play it at https://wet-paint-racing.games.trovster.com
 
 | | Touch | Keyboard |
 | --- | --- | --- |
-| Steer | Push the stick the way you want to go | ← / → or A / D |
+| Steer | Hold ← or → on the pad | ← / → or A / D |
 | Go and brake | It goes by itself. Hold Brake to stop, and then to reverse | ↑ / ↓ or W / S |
 | Handbrake | Hold Drift | Space |
 | Use a pot | Tap the pot | Shift or E |
