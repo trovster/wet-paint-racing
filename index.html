@@ -78,6 +78,8 @@
       html { background: #f4efe6; }
       #splash { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: #f4efe6; color: #17355e; font: 18px/1.5 system-ui, sans-serif; text-align: center; transition: opacity 0.6s; pointer-events: none; }
       #splash img { width: min(80vw, 560px, 120vh); height: auto; }
+      /* Nothing else has its styles yet, so the icons would be huge, and show below this one. */
+      [data-state='loading'] > :not(#splash) { visibility: hidden; }
       #splash p { max-width: 24em; margin: 0; padding: 0 24px; }
     </style>
     <script>

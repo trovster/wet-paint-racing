@@ -100,6 +100,14 @@ test('nobody gets stuck in a corner of the paper, whichever way they steer', () 
   }
 })
 
+test('cars drive straight through each other', () => {
+  const race = new Race(sheetOf('first-wash'), 'race'), alone = new Race(sheetOf('first-wash'), 'race'); alone.racers.length = 1
+  for (const r of [race, alone]) { r.time = 0; r.pots.length = 0 }
+  const { car } = race.you; for (const rival of race.racers.slice(1)) rival.car.place(car.x, car.z, car.yaw + 0.5)
+  for (let t = 0; t < 1; t += DT) for (const r of [race, alone]) r.step(DT, { ...idle, throttle: 1 })
+  assert.deepEqual([car.x, car.z, car.speed], [alone.you.car.x, alone.you.car.z, alone.you.car.speed])
+})
+
 describe('the tank', () => {
   test('drifting uses far more than rolling, it never goes below nothing, and then it draws in pencil', () => {
     const roll = new Tank(0), slide = new Tank(0)

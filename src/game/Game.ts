@@ -22,6 +22,8 @@ import type { Layer, Painting } from './Storage.ts'
 const FEEL = { drift: [14, 46], pot: [30], kick: [40, 30, 60], end: [60, 60, 60, 60, 140] }
 /** Seconds from the end of the race until the cars leave, and until the results come in. */
 const LEAVE = 1.1, SHOW = 3.9
+/** When the hint goes, after the start (s). */
+const HINT = 4
 /** How long the race behind the title goes on before it starts again (s). */
 const SHOWING = 75
 
@@ -58,7 +60,6 @@ export class Game {
   private called = ''
   private going?: Going
   private finished = { date: 0, time: undefined as number | undefined }
-  private slidYet = 0
   private last = 0
   private frame = 0
   private hudDue = 0
@@ -140,7 +141,7 @@ export class Game {
   private play() {
     this.ui.root.dataset.mode = this.mode; saveLast(this.mode, this.sheet)
     this.lay(this.mode, { auto: this.start.bot, laps: this.start.laps, seed: this.start.seed ?? Date.now() })
-    this.after = 0; this.result = undefined; this.kept = this.layer = this.going = undefined; this.name(''); this.slidYet = 0
+    this.after = 0; this.result = undefined; this.kept = this.layer = this.going = undefined; this.name('')
     this.show('playing'); this.sound?.setActive(true); this.ui.hud(this.board.race)
     if (this.mode === 'doodle') this.ui.toast('Doodle', SHEETS.find(s => s.id === this.sheet)!.name)
     if (this.mode === 'doodle') this.ui.hint('Paint what you like, then pause to finish'); else if (loadRaces() < 3) this.ui.hint(this.ui.root.classList.contains('touching') ? 'Hold ← or → to steer. Hold Drift to paint, but it slows you down.' : '↑ to go, ← → to steer. Hold Space to drift and paint, but it slows you down.'); else this.ui.hint('')
@@ -277,7 +278,7 @@ export class Game {
   private drive(dt: number) {
     const { race } = this.board, { you } = race, { car, tank } = you, sliding = car.drifting && !tank.empty
     if ((this.hudDue -= dt) <= 0) { this.hudDue = 0.12; this.ui.hud(race) }
-    if (sliding && race.time > 0 && (this.slidYet += dt) > 1.5) this.ui.hint('')
+    if (race.time > HINT) this.ui.hint('')
     const under = race.coverage.colourAt(car.x, car.z), on = race.time >= 0
     this.sound?.update(on ? { speed: Math.abs(car.speed), slide: car.drifting ? Math.max(car.slide, 0.5) : 0, wet: under !== undefined, dark: !!race.sheet.dark, colours: tank.empty ? [] : [tank.left, tank.right, ...under === undefined ? [] : [under]] } : undefined)
     this.haptics.loop(sliding ? FEEL.drift : undefined)

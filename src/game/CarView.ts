@@ -50,6 +50,8 @@ function body(hex: string) {
 }
 
 const enamel = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.9 })
+/** Cars drive through each other, so one has to be on top: yours is at the bottom. It only looks nearer to the camera, by a metre or so for each, and doesn't move. */
+const coats = Array.from({ length: 5 }, (_, i) => Object.assign(enamel.clone(), { polygonOffset: true, polygonOffsetUnits: -4000 * i }))
 const shade = new ShaderMaterial({
   vertexShader: `varying vec2 q; void main() { q = position.xy * 2.; vec4 w = modelMatrix * vec4(position, 1.); gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: `varying vec2 q; void main() { vec2 d = max(abs(q) - vec2(.3), 0.) / .7; gl_FragColor = vec4(vec3(1. - .5 * pow(max(0., 1. - length(d)), 1.6)), 1.); }`,
@@ -66,9 +68,9 @@ export class CarView {
   private racer: Racer
   constructor(racer: Racer) {
     this.racer = racer
-    const main = new Mesh(body(PIGMENTS[racer.own]!.hex), enamel)
+    const coat = coats[racer.id]!, main = new Mesh(body(PIGMENTS[racer.own]!.hex), coat)
     this.lean.add(main)
-    for (const x of [-1, 1]) { const w = new Mesh(wheel, enamel); w.position.set(x * 0.62, 0.33, -0.82); this.front.push(w); this.lean.add(w) }
+    for (const x of [-1, 1]) { const w = new Mesh(wheel, coat); w.position.set(x * 0.62, 0.33, -0.82); this.front.push(w); this.lean.add(w) }
     this.lean.scale.setScalar(CAR.length / 2.66)
     this.group.add(this.under, this.lean); this.group.rotation.order = 'YXZ'
     main.renderOrder = 3; for (const w of this.front) w.renderOrder = 3

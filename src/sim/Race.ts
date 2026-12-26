@@ -178,7 +178,6 @@ export class Race {
     for (const pot of this.pots) pot.gone = Math.max(0, pot.gone - dt)
     this.blots = this.blots.filter(b => b.dries > this.time)
     for (const racer of this.racers) this.move(racer, dt, controls)
-    this.bump()
     if (this.over) return
     if (this.mode === 'turf' ? this.time >= TURF : this.mode === 'race' && this.you.finished !== undefined) { this.over = true; this.say('over', 0, 0) }
   }
@@ -290,22 +289,6 @@ export class Race {
       this.drops(racer, x, z, 0, 22, 6.3, 6)
     }
     this.say('use', racer.id, racer.pocketColour, kind)
-  }
-
-  /** Cars push each other apart, and swap a splash. */
-  private bump() {
-    const near = CAR.width * 1.12
-    for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
-      const p = this.racers[i]!, q = this.racers[j]!, a = p.car, b = q.car, dx = b.x - a.x, dz = b.z - a.z, gap = Math.hypot(dx, dz) || 0.01
-      if (gap >= near) continue
-      const nx = dx / gap, nz = dz / gap, push = (near - gap) / 2
-      a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push
-      const v = (c: Car) => [Math.sin(c.course) * c.speed, -Math.cos(c.course) * c.speed] as const, [ax, az] = v(a), [bx, bz] = v(b), closing = (ax - bx) * nx + (az - bz) * nz
-      if (closing <= 0) continue
-      const set = (c: Car, x: number, z: number) => { const way = c.speed < 0 ? -1 : 1, speed = Math.hypot(x, z); c.speed = way * speed; if (speed > 1) { const turn = clamp(wrap(Math.atan2(x * way, -z * way) - c.course), -0.3, 0.3); c.course = wrap(c.course + turn); c.yaw = wrap(c.yaw + turn * 0.6) } }
-      set(a, ax - nx * closing * 0.75, az - nz * closing * 0.75); set(b, bx + nx * closing * 0.75, bz + nz * closing * 0.75)
-      if (closing > SPLASH * 0.7) { this.splash(p, closing); this.splash(q, closing) }
-    }
   }
 
   // Paint ---------------------------------------------------------------------------------------------------------------------------
