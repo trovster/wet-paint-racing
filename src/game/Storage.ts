@@ -32,31 +32,54 @@ export const saveRaces = (n: number) => write('races', n)
 // Your paintings ------------------------------------------------------------------------------------------------------------------------
 
 /** A finished painting. The pictures are too big for localStorage, so they're in IndexedDB. */
-export interface Painting extends Kept { sheet: SheetId; mode: Mode; /** When it was finished (ms). */ date: number; time?: number; stars: number; picture: Blob }
-const STORE = 'paintings'
+export interface Painting extends Kept {
+  sheet: SheetId; mode: Mode; /** When it was finished (ms). */ date: number; time?: number; stars: number; picture: Blob
+  /** What you've called it, if you have. */
+  name?: string
+  /** The name and date aren't written on the picture yet, because the name can still change. */
+  bare?: boolean
+  /** Its paint was kept too, so you can go on with it. */
+  more?: boolean
+}
+/** The paint itself, and whose it is, square by square. These are a few megabytes each, so they're apart from the pictures and only read when they're needed. */
+export interface Layer { paint: ArrayBuffer; colours: Uint8Array }
+const STORE = 'paintings', LAYERS = 'layers'
 /** How a painting is stored: Safari won't keep a Blob in a private window, but it does keep bytes. */
-type Stored = Omit<Painting, 'picture'> & { bytes: ArrayBuffer }
+type Stored = Omit<Painting, 'picture' | 'more'> & { bytes: ArrayBuffer }
 const wait = <T>(r: IDBRequest<T>) => new Promise<T>((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error) })
 let opened: Promise<IDBDatabase> | undefined
 function open() {
   return opened ??= new Promise<IDBDatabase>((yes, no) => {
-    const r = indexedDB.open(NS, 1)
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true })
-    r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error)
+    const r = indexedDB.open(NS, 2)
+    r.onupgradeneeded = ({ oldVersion }) => { if (!oldVersion) r.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true }); r.result.createObjectStore(LAYERS) }
+    // An older version of the game in another tab holds this up, and a newer one shouldn't have to wait for us.
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); opened = undefined }; yes(r.result) }; r.onerror = () => no(r.error); r.onblocked = () => no(new Error('Open in another tab'))
   }).catch(error => { opened = undefined; throw error })
 }
-const store = async (mode: IDBTransactionMode) => (await open()).transaction(STORE, mode).objectStore(STORE)
+const store = async (mode: IDBTransactionMode, name = STORE) => (await open()).transaction(name, mode).objectStore(name)
 /** Newest first. */
-export const paintings = async () => (await wait<Stored[]>((await store('readonly')).getAll())).reverse().map(({ bytes, ...rest }): Painting => ({ ...rest, picture: new Blob([bytes], { type: 'image/jpeg' }) }))
+export async function paintings() {
+  const all = await wait<Stored[]>((await store('readonly')).getAll()), more = new Set(await wait((await store('readonly', LAYERS)).getAllKeys()))
+  return all.reverse().map(({ bytes, ...rest }): Painting => ({ ...rest, more: more.has(rest.id), picture: new Blob([bytes], { type: 'image/jpeg' }) }))
+}
+export const layerOf = async (id: number) => wait<Layer | undefined>((await store('readonly', LAYERS)).get(id))
+/** Without room for the paint, there's still the picture. */
+async function keepLayer(id: number, layer?: Layer) { try { const s = await store('readwrite', LAYERS); await (layer ? wait(s.put(layer, id)) : wait(s.delete(id))) } catch { /* it can't be gone on with, then */ } }
 /** Keeps a new painting, and returns its number, or null if all the others are pinned. */
-export async function keep({ picture, ...rest }: Omit<Painting, 'id' | 'pinned'>) {
+export async function keep({ picture, ...rest }: Omit<Painting, 'id' | 'pinned' | 'more'>, layer?: Layer) {
   const bytes = await picture.arrayBuffer(), s = await store('readwrite'), kept = await wait<Stored[]>(s.getAll()), out = makesWay(kept)
   if (out === null) return null
   if (out !== undefined) await wait(s.delete(out))
-  return await wait(s.add({ ...rest, bytes, pinned: false })) as number
+  const id = await wait(s.add({ ...rest, bytes, pinned: false })) as number
+  if (out !== undefined) await keepLayer(out)
+  if (layer) await keepLayer(id, layer)
+  return id
 }
-/** Changes something about a painting that's already kept. */
-export async function change(id: number, { picture, ...now }: Partial<Painting>) {
+/** Changes something about a painting that's already kept. Returns whether it's still there. */
+export async function change(id: number, { picture, ...now }: Partial<Painting>, layer?: Layer) {
   const bytes = await picture?.arrayBuffer(), s = await store('readwrite'), was = await wait<Stored | undefined>(s.get(id))
-  if (was) await wait(s.put({ ...was, ...now, ...bytes && { bytes }, id }))
+  if (!was) return false
+  await wait(s.put({ ...was, ...now, ...bytes && { bytes }, id }))
+  if (layer) await keepLayer(id, layer)
+  return true
 }

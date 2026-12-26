@@ -54,6 +54,52 @@ describe('the car', () => {
   test('tighter bends are slower', () => { assert.equal(cornerSpeed(0), CAR.top); assert.ok(cornerSpeed(1 / 6) < cornerSpeed(1 / 12)) })
 })
 
+describe('the handbrake', () => {
+  /** Drives straight on from 24 m/s for two seconds. */
+  const straight = drift => {
+    const race = new Race(sheetOf('blank-page'), 'doodle'), { car } = race.you
+    race.pots.length = 0; car.place(64, 90, 0); car.speed = 24
+    for (let t = 0; t < 2; t += DT) race.step(DT, { steer: 0, throttle: 1, brake: 0, drift })
+    return { speed: car.speed, painted: race.coverage.share(0), kick: car.kick }
+  }
+  test('it paints on a straight too, and slows you down', () => {
+    const off = straight(false), on = straight(true)
+    assert.equal(off.painted, 0); assert.ok(on.painted > 0.002, `${on.painted}`)
+    assert.ok(on.speed < 14 && on.speed > 5 && off.speed > 20, `${on.speed} ${off.speed}`)
+    assert.equal(on.kick, 0, 'only a slide pays off with a push')
+  })
+  test('without the engine it stops the car', () => { const car = new Car(); car.speed = 24; for (let t = 0; t < 6; t += DT) car.step(DT, { ...idle, drift: true }); assert.equal(car.speed, 0) })
+})
+
+describe('reversing', () => {
+  test('the brake stops the car, then backs it up slowly, and the engine takes over again', () => {
+    const car = new Car(); car.speed = 20
+    for (let t = 0; t < 3; t += DT) car.step(DT, { ...idle, brake: 1 })
+    assert.ok(car.speed < -5 && car.speed > -8.1, `${car.speed}`)
+    const { z } = car; for (let t = 0; t < 1; t += DT) car.step(DT, { ...idle, brake: 1 })
+    assert.ok(car.z > z + 4, 'backwards is down the page')
+    for (let t = 0; t < 2; t += DT) car.step(DT, { ...idle, throttle: 1 }); assert.ok(car.speed > 10)
+    for (let t = 0; t < 30; t += DT) car.step(DT, idle); assert.equal(car.speed, 0, 'it rolls to a stop, and stays there')
+  })
+  test('it gets you away from a barrier that you have driven straight into', () => {
+    for (const sheet of SHEETS) {
+      const race = new Race(sheet, 'race'); race.racers.length = 1; race.time = 0
+      const { you } = race, { car } = you, f = race.path.at(20); car.place(f.x, f.z, f.heading + Math.PI / 2); you.s = 20
+      for (let t = 0; t < 0.4; t += DT) race.step(DT, { ...idle, throttle: 1 })
+      const { x, z } = car; for (let t = 0; t < 1.5; t += DT) race.step(DT, { ...idle, brake: 1 })
+      assert.ok(Math.hypot(car.x - x, car.z - z) > 2.5, `${sheet.name} ${Math.hypot(car.x - x, car.z - z)}`)
+    }
+  })
+})
+
+test('nobody gets stuck in a corner of the paper, whichever way they steer', () => {
+  for (const [x, z] of [[5, 5], [123, 5], [5, 91], [123, 91]]) for (let yaw = 0; yaw < 6.2; yaw += 0.4) for (const steer of [-1, 0.3, 1]) {
+    const race = new Race(sheetOf('teacup'), 'doodle'), { car } = race.you; car.place(x, z, yaw); car.speed = 12
+    let far = 0; for (let t = 0; t < 3; t += DT) { race.step(DT, { ...idle, throttle: 1, steer }); far = Math.max(far, Math.hypot(car.x - x, car.z - z)) }
+    assert.ok(far > 5, `${x},${z} pointing ${yaw.toFixed(1)}, steering ${steer}: ${far.toFixed(1)} m`)
+  }
+})
+
 describe('the tank', () => {
   test('drifting uses far more than rolling, it never goes below nothing, and then it draws in pencil', () => {
     const roll = new Tank(0), slide = new Tank(0)
@@ -130,6 +176,22 @@ test('each pot does what it says', () => {
   use('flick'); assert.ok(you.car.kick > 0)
   const marks = race.marks.length; use('splatter'); assert.ok(race.marks.slice(marks).some(m => m.kind === 'blot' && m.r > 2))
   assert.equal(you.pocket, undefined)
+})
+
+test('it says so when your colour changes, and only then', () => {
+  const race = new Race(sheetOf('first-wash'), 'doodle'), { you } = race, pot = race.pots[0], take = colour => {
+    Object.assign(pot, { kind: 'refill', colour, gone: 0 }); you.car.place(pot.x, pot.z, 0); race.step(DT, idle)
+    return race.events.splice(0).filter(e => e.type === 'colour').map(e => e.n)
+  }
+  assert.deepEqual([take(4), take(4), take(1)], [[4], [], [1]])
+  you.pocket = 'second'; you.pocketColour = 3; race.use(you); assert.ok(race.events.some(e => e.type === 'colour' && e.n === 3))
+})
+
+test('a painting that is kept can be gone on with', () => {
+  const all = () => true, a = new Coverage(3, all), b = new Coverage(1, all)
+  a.paint(0, 0, 10, 10, 30, 10, 2); a.paint(2, 5, 40, 10, 60, 10, 2); b.restore(a.colours)
+  assert.equal(b.share(0), a.painted); assert.equal(b.colourAt(50, 10), 5); assert.equal(b.colourAt(20, 10), 0); assert.equal(b.colourAt(80, 80), undefined)
+  b.paint(0, 2, 40, 10, 60, 10, 2); assert.equal(b.share(0), a.painted); assert.equal(b.colourAt(50, 10), 2)
 })
 
 test('the 25th painting replaces the oldest that is not pinned', () => {

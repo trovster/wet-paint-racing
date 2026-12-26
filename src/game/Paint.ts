@@ -1,9 +1,10 @@
-import { AddEquation, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MaxEquation, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SrcAlphaFactor, UnsignedByteType, WebGLRenderTarget, ZeroFactor } from 'three'
+import { AddEquation, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MaxEquation, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SrcAlphaFactor, TextureLoader, UnsignedByteType, WebGLRenderTarget, ZeroFactor } from 'three'
 import type { Texture, WebGLRenderer } from 'three'
 import { mulberry32 } from '../sim/Noise.ts'
 import { SHEET } from '../sim/Path.ts'
 import type { Mark } from '../sim/Race.ts'
 import { PIGMENTS } from '../sim/Tank.ts'
+import { bake } from './Print.ts'
 
 /** Paint is kept as how much light it soaks up, per channel. Adding two amounts multiplies the colours, as real layers do. 1 in a texture is this much. */
 export const THICK = 3.2
@@ -95,6 +96,12 @@ void main() {
   float water = c.a + creep * (.015 + .075 * open) - dry * (.8 + .5 * grain) / ${(DRY * RATE).toFixed(1)};
   gl_FragColor = vec4(c.rgb * (1. - settle(c.a)) + run * (.05 + .16 * open), max(water, 0.));
 }`
+
+/** To keep a painting, both layers go into one ordinary picture, as square roots: that leaves more steps for thin washes. */
+const PAGE_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }'
+const KEEP_FRAGMENT = `uniform sampler2D wet; uniform sampler2D dry; varying vec2 vUv;
+void main() { vec4 w = texture2D(wet, vUv); float there = clamp(max(w.r, max(w.g, w.b)) * 2.4, 0., 1.); gl_FragColor = vec4(sqrt(clamp(texture2D(dry, vUv).rgb * (1. - ${HIDE} * there) + w.rgb, 0., 1.)), 1.); }`
+const BACK_FRAGMENT = 'uniform sampler2D kept; varying vec2 vUv; void main() { vec3 c = texture2D(kept, vUv).rgb; gl_FragColor = vec4(c * c, 1.); }'
 
 /** The paint on the sheet. Wet paint bleeds for a few seconds and then goes into the dry layer for good. */
 export class Paint {
@@ -220,5 +227,26 @@ export class Paint {
     this.draw(this.dry, this.squares, this.settle); this.draw(this.wets[1]!, this.squares, this.run)
     this.wets.reverse()
   }
+
+  /** Draws over a whole layer. */
+  private page(target: WebGLRenderTarget, fragmentShader: string, textures: Record<string, Texture>) {
+    const page = new PlaneGeometry(2, 2), material = new ShaderMaterial({ vertexShader: PAGE_VERTEX, fragmentShader, uniforms: Object.fromEntries(Object.entries(textures).map(([k, value]) => [k, { value }])), depthTest: false, depthWrite: false, blending: NoBlending })
+    this.draw(target, page, material); page.dispose(); material.dispose()
+  }
+  /** Everything that's been painted so far, as a JPEG that `restore` can put back. It's read straight away, so what happens next doesn't matter. */
+  save() {
+    const { width, height } = this.dry, target = new WebGLRenderTarget(width, height, { depthBuffer: false }), pixels = new Uint8ClampedArray(width * height * 4)
+    this.page(target, KEEP_FRAGMENT, { wet: this.wet.texture, dry: this.dry.texture })
+    this.gl.readRenderTargetPixels(target, 0, 0, width, height, pixels); target.dispose()
+    // ponytail: each time a painting is gone on with, it's a JPEG of a JPEG. Keep a PNG if that ever shows.
+    return bake(pixels, width, height, 0.95)
+  }
+  /** Gets a picture from `save` ready. */
+  async open(picture: Blob) {
+    const url = URL.createObjectURL(picture)
+    try { const t = await new TextureLoader().loadAsync(url); t.flipY = false; t.generateMipmaps = false; t.minFilter = LinearFilter; return t } finally { URL.revokeObjectURL(url) }
+  }
+  /** Puts it on a bare sheet, dry. */
+  restore(kept: Texture) { this.clear(); this.page(this.dry, BACK_FRAGMENT, { kept }); kept.dispose() }
   dispose() { for (const t of [this.dry, ...this.wets, this.noise, this.geometry, this.squares, this.wash, this.line, this.lift, this.wipe, this.settle, this.run]) t.dispose() }
 }

@@ -29,7 +29,7 @@ export interface Strip { kind: 'strip'; layer: Layer; /** Both ends: the middle,
 export interface Blot { kind: 'blot'; layer: Layer; x: number; z: number; r: number; colour: Colour; by: number }
 export type Mark = Strip | Blot
 
-export interface Happening { type: 'count' | 'go' | 'lap' | 'finish' | 'pot' | 'use' | 'splash' | 'kick' | 'gate' | 'slip' | 'over'; racer: number; /** How hard, or which. */ n: number; kind?: PotKind }
+export interface Happening { type: 'count' | 'go' | 'lap' | 'finish' | 'pot' | 'use' | 'splash' | 'kick' | 'gate' | 'slip' | 'colour' | 'over'; racer: number; /** How hard, or which. */ n: number; kind?: PotKind }
 
 export interface Pot { x: number; z: number; s: number; d: number; kind: PotKind; colour: Colour; /** Seconds until it's back. */ gone: number }
 interface Edge { x: number; z: number; nx: number; nz: number; h: number }
@@ -39,6 +39,8 @@ export const TURF = 120 // seconds
 const COUNT = 3
 /** Room at the edge of the sheet (m). */
 const MARGIN = 5
+/** The corners you can drive into are round (m). In a square one, each side turns you into the other, and you're stuck. */
+const ROUND = 9
 /** From the middle of a gate to each of its posts (m). */
 export const GATE = 5.5
 const SPLASH = 5 // m/s
@@ -225,8 +227,8 @@ export class Race {
     let hit = 0
     const wall = (heading: number, out: 1 | -1) => { hit = Math.max(hit, car.scrape(heading, out)) }
     if (this.free) {
-      if (car.x < MARGIN) { car.x = MARGIN; wall(0, -1) } else if (car.x > SHEET.w - MARGIN) { car.x = SHEET.w - MARGIN; wall(0, 1) }
-      if (car.z < MARGIN) { car.z = MARGIN; wall(Math.PI / 2, -1) } else if (car.z > SHEET.h - MARGIN) { car.z = SHEET.h - MARGIN; wall(Math.PI / 2, 1) }
+      const room = MARGIN + ROUND, x = clamp(car.x, room, SHEET.w - room), z = clamp(car.z, room, SHEET.h - room), dx = car.x - x, dz = car.z - z, far = Math.hypot(dx, dz)
+      if (far > ROUND) { car.x = x + dx / far * ROUND; car.z = z + dz / far * ROUND; wall(Math.atan2(dz, dx), 1) }
     } else {
       const { s, d } = this.path.project(car.x, car.z, racer.s), room = HALF - CAR.width * 0.55 - 0.35 * Math.abs(Math.sin(car.slip))
       if (Math.abs(d) > room) {
@@ -265,9 +267,11 @@ export class Race {
     pot.gone = this.mode === 'doodle' ? 3 : POT_BACK
     // In a turf war, and for a rival, the paint is always its own colour. Otherwise nobody could tell whose is whose.
     const colour = racer.id || this.mode === 'turf' ? racer.own : pot.colour
+    const was = racer.tank.colour
     if (pot.kind === 'refill') racer.tank.refill(colour)
     else { racer.pocket = pot.kind; racer.pocketColour = pot.colour; racer.waits = 0.6 + this.random() * 3 }
     this.say('pot', racer.id, pot.kind === 'refill' ? colour : pot.colour, pot.kind)
+    if (racer.tank.colour !== was) this.say('colour', racer.id, colour)
     pot.kind = pot.kind === 'refill' ? 'refill' : this.pick(); pot.colour = Math.floor(this.random() * PIGMENTS.length)
   }
   /** Uses whatever is in the pocket. */
@@ -275,7 +279,7 @@ export class Race {
     const { pocket: kind, car } = racer
     if (!kind) return
     racer.pocket = undefined
-    if (kind === 'second') { racer.tank.split(racer.pocketColour); racer.secondEnds = racer.total + this.path.length }
+    if (kind === 'second') { racer.tank.split(racer.pocketColour); racer.secondEnds = racer.total + this.path.length; this.say('colour', racer.id, racer.pocketColour) }
     if (kind === 'fat') racer.fat = 8
     if (kind === 'water') racer.water = 150
     if (kind === 'flick') { car.push(); racer.spray = 0; this.fling(racer, 26) }
@@ -298,7 +302,7 @@ export class Race {
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push
       const v = (c: Car) => [Math.sin(c.course) * c.speed, -Math.cos(c.course) * c.speed] as const, [ax, az] = v(a), [bx, bz] = v(b), closing = (ax - bx) * nx + (az - bz) * nz
       if (closing <= 0) continue
-      const set = (c: Car, x: number, z: number) => { c.speed = Math.hypot(x, z); if (c.speed > 1) { const turn = clamp(wrap(Math.atan2(x, -z) - c.course), -0.3, 0.3); c.course = wrap(c.course + turn); c.yaw = wrap(c.yaw + turn * 0.6) } }
+      const set = (c: Car, x: number, z: number) => { const way = c.speed < 0 ? -1 : 1, speed = Math.hypot(x, z); c.speed = way * speed; if (speed > 1) { const turn = clamp(wrap(Math.atan2(x * way, -z * way) - c.course), -0.3, 0.3); c.course = wrap(c.course + turn); c.yaw = wrap(c.yaw + turn * 0.6) } }
       set(a, ax - nx * closing * 0.75, az - nz * closing * 0.75); set(b, bx + nx * closing * 0.75, bz + nz * closing * 0.75)
       if (closing > SPLASH * 0.7) { this.splash(p, closing); this.splash(q, closing) }
     }

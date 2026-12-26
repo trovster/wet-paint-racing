@@ -24,7 +24,7 @@ export class Overhead {
 
   /** `whole` rises until the sheet fits in what `right` and `bottom` leave uncovered. */
   follow(dt: number, car: { x: number; z: number; course: number; speed: number }, whole: boolean, right = 0, bottom = 0, still = false) {
-    const ease = (rate: number) => 1 - Math.exp(-rate * dt), fast = car.speed / 26
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt), fast = Math.abs(car.speed) / 26
     this.lead.x += (Math.sin(car.course) * car.speed * 0.36 - this.lead.x) * ease(2.2); this.lead.z += (-Math.cos(car.course) * car.speed * 0.3 - this.lead.z) * ease(2.2)
     this.tall += (lerp(NEAR, FAR, fast) - this.tall) * ease(1.1)
     this.up = still ? Number(whole) : whole ? Math.min(1, this.up + dt / 2.6) : Math.max(0, this.up - dt / 1.2)

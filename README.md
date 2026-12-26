@@ -11,13 +11,13 @@ Play it at https://wet-paint-racing.games.trovster.com
 | | Touch | Keyboard |
 | --- | --- | --- |
 | Steer | Push the stick the way you want to go | ← / → or A / D |
-| Go and brake | It goes by itself. Hold Brake to slow down | ↑ / ↓ or W / S |
-| Drift | Hold Drift | Space |
+| Go and brake | It goes by itself. Hold Brake to stop, and then to reverse | ↑ / ↓ or W / S |
+| Handbrake | Hold Drift | Space |
 | Use a pot | Tap the pot | Shift or E |
 | Pause | Button, top right | P or Escape |
 | Mute | Button beside it | M |
 
-Drifting is what paints, but it's slower than driving cleanly. So there are two results, and they pull against each other: where you came, and how much of the road is yours. First at both is three stars.
+The handbrake is what paints. On a straight it drags the back wheels, and in a corner it lets the tail slide out. Either way it's slower than driving cleanly. So there are two results, and they pull against each other: where you came, and how much of the road is yours. First at both is three stars.
 
 - **Race:** three laps against four rivals. Rigger is neat, Mop slides everywhere, Fan always goes wide, and Sable is smooth and quick.
 - **Turf:** two minutes. Whoever has the most road in their colour wins.
@@ -34,9 +34,9 @@ You start with one colour and a full tank. Drifting empties it, and an empty tan
 | Splatter | Drops a big blot that others slide on |
 | Flick | A burst of speed and a spray of drops |
 
-There are eight sheets: First Wash, Teacup, Figure of Ate, Greenhouse, Harbour with puddles that make paint run, Ink Well on dark paper, Big Top, and Blank Page, which has gates and no road.
+There are eight sheets: First Wash, Teacup, Figure of Ate, Greenhouse, Harbour, Ink Well on dark paper, Big Top, and Blank Page, which has gates and no road.
 
-The last 24 paintings are kept in your portfolio, on your own device. Pin the ones you love so that they stay. **Share** makes a picture of the whole sheet, the best square of it, or a tall one for a phone's wallpaper. Nothing is uploaded.
+The last 24 paintings are kept in your portfolio, on your own device. Give them names, and pin the ones you love so that they stay. **Paint more** goes on with a painting where you left off, with no rivals and no clock. Finishing it again replaces the one in the portfolio, and leaving doesn't change it. **Share** makes a picture of the whole sheet, the best square of it, or a tall one for a phone's wallpaper. Nothing is uploaded.
 
 ## Development
 
@@ -62,6 +62,8 @@ Add these to the URL to jump to a view:
 **The paint** (`Paint.ts`) is two pictures of the whole sheet: one wet, one dry. They don't store colours but how much light the paint soaks up, so laying one colour over another multiplies them, as real watercolour does. Marks go into the wet picture. Thirty times a second, water creeps from there into dry paper along its grain, pigment follows wherever there's water on both sides, and what dries goes into the other picture for good. Only squares of the sheet that are still wet are worked on.
 
 **The paper** (`Paper.ts`) is drawn in one shader from the shape of the road and those two pictures. The race paints straight on to the ground you're driving over, so the finished painting isn't made afterwards. It's the track with the cars taken off.
+
+**A kept painting** is a picture for looking at, and a second one with the paint itself, wet and dry together, that goes straight back into the dry picture when you paint more. Both are in IndexedDB.
 
 **The scenery** starts pale and takes up colour as paint runs near it, so the picture fills in as the race goes on.
 

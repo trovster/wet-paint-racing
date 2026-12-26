@@ -6,7 +6,7 @@ export interface Sheet {
   id: SheetId
   name: string
   /** One line about what's different here. */
-  about: string
+  about?: string
   /** The colour of the wash round the road. */
   wash: string
   points: readonly Point[]
@@ -33,7 +33,7 @@ export const SHEETS: readonly Sheet[] = [
   { id: 'teacup', name: 'Teacup', about: 'One long bend round the cup', wash: '#bf9f78', points: [...arc(47, 48, 33, 40, 320, 11), [94, 20], [113, 32], [115, 48], [113, 64], [94, 76]] },
   { id: 'figure-of-ate', name: 'Figure of Ate', about: 'Colours meet at the crossing', wash: '#dcbcae', crossings: 1, points: round(16, t => [64 + 49 * Math.sin(t * 2 * Math.PI), 48 + 33 * Math.sin(t * 4 * Math.PI)]) },
   { id: 'greenhouse', name: 'Greenhouse', about: 'Tight, twisty and leafy', wash: '#b3bcb4', points: [[13, 62], [12.5, 42], ...arc(23, 23, 10, 180, 360, 5), ...arc(43, 49, 10, 180, 0, 5), ...arc(63, 23, 10, 180, 360, 5), ...arc(83, 49, 10, 180, 0, 5), ...arc(104, 24, 11, 180, 360, 5), [115.5, 43], [115, 62], [102, 79], [64, 78], [27, 80]] },
-  { id: 'harbour', name: 'Harbour', about: 'Puddles that make paint run', wash: '#9cbac5', puddles: [0.17, 0.46, 0.74], points: [[14, 66], [16, 36], [34, 17], [56, 16], [67, 29], [58, 45], [66, 59], [83, 54], [87, 33], [95, 19], [108, 18], [115, 32], [113, 64], [96, 81], [62, 78], [34, 83]] },
+  { id: 'harbour', name: 'Harbour', wash: '#9cbac5', puddles: [0.17, 0.46, 0.74], points: [[14, 66], [16, 36], [34, 17], [56, 16], [67, 29], [58, 45], [66, 59], [83, 54], [87, 33], [95, 19], [108, 18], [115, 32], [113, 64], [96, 81], [62, 78], [34, 83]] },
   { id: 'ink-well', name: 'Ink Well', about: 'Pale gouache on dark paper', wash: '#1a2436', dark: true, points: [[12, 48], [17, 22], [37, 13], [52, 23], [64, 30], [76, 23], [91, 13], [111, 22], [116, 48], [108, 74], [89, 82], [76, 72], [64, 65], [52, 72], [39, 82], [20, 74]] },
   { id: 'big-top', name: 'Big Top', about: 'Round and round into the spiral', wash: '#dcc284', points: [...ARM.map(([x, z]): Point => [TOP[0] + x, TOP[1] + z]), [TOP[0], TOP[1]], ...ARM.slice(2).reverse().map(([x, z]): Point => [TOP[0] - x, TOP[1] - z]), [84, 72], [98, 80], [111, 70], [116, 46], [106, 23], [80, 13]] },
   { id: 'blank-page', name: 'Blank Page', about: 'No road. Find the gates, draw your own', wash: '#f0e8d2', gates: true, points: [[22, 70], [18, 36], [42, 17], [64, 40], [88, 18], [112, 38], [102, 74], [62, 79]] },

@@ -5,6 +5,7 @@ import type { Mode, PotKind, Race, Result } from '../sim/Race.ts'
 import { SHEETS, pathOf } from '../sim/Sheets.ts'
 import type { Sheet, SheetId } from '../sim/Sheets.ts'
 import { PIGMENTS } from '../sim/Tank.ts'
+import type { Colour } from '../sim/Tank.ts'
 
 export type State = 'title' | 'playing' | 'paused' | 'ending' | 'results' | 'share' | 'sign' | 'folio' | 'failed'
 export const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T
@@ -32,6 +33,9 @@ export class UI {
   private urls: string[] = []
   constructor(root: HTMLElement) {
     this.root = root
+    // Enter finishes a name. iPhones can leave the page pushed up where the keyboard was.
+    root.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[type=text]')) (e.target as HTMLElement).blur() })
+    root.addEventListener('focusout', () => scrollTo(0, 0))
     for (const sheet of SHEETS) {
       const label = el('label')
       label.innerHTML = `<input type="radio" name="sheet" value="${sheet.id}" /><span>${map(sheet)}<b>${sheet.name}</b><i class="got"></i></span>`
@@ -61,7 +65,7 @@ export class UI {
   get choice() { const f = new FormData($<HTMLFormElement>('choose')); return { mode: f.get('mode') as Mode, sheet: f.get('sheet') as SheetId } }
   choose(mode: Mode, sheet: SheetId, best: (id: SheetId) => Best | null) {
     for (const [name, value] of [['mode', mode], ['sheet', sheet]] as const) document.querySelector<HTMLInputElement>(`[name=${name}][value=${value}]`)!.checked = true
-    $('about').textContent = `${SHEETS.find(s => s.id === sheet)!.about}. ${ABOUT[mode]}`
+    $('about').textContent = [SHEETS.find(s => s.id === sheet)!.about, ABOUT[mode]].filter(Boolean).join('. ')
     document.querySelectorAll('#sheets label').forEach((label, i) => {
       const got = best(SHEETS[i]!.id)?.stars ?? 0
       label.querySelector('.got')!.innerHTML = mode === 'doodle' ? '' : stars(got)
@@ -69,9 +73,9 @@ export class UI {
     })
   }
 
-  /** Something that shows for a moment, in the middle. */
-  toast(big: string, small = '', seconds = 1.4) {
-    const t = $('toast'); t.children[0]!.textContent = big; t.children[1]!.textContent = small; t.classList.add('on')
+  /** Something that shows for a moment, in the middle, with a dab of each colour that it's about. */
+  toast(big: string, small = '', seconds = 1.4, colours: readonly Colour[] = []) {
+    const t = $('toast'); t.children[0]!.textContent = big; t.children[1]!.replaceChildren(...colours.map(c => el('i', { style: `--c: ${PIGMENTS[c]!.hex}` })), small); t.classList.add('on')
     clearTimeout(this.toastEnds); this.toastEnds = window.setTimeout(() => t.classList.remove('on'), seconds * 1000)
   }
   hint(text: string) { const h = $('hint'); if (text) h.textContent = text; h.classList.toggle('on', !!text) }
@@ -120,13 +124,19 @@ export class UI {
     this.forget()
     $('crops').replaceChildren(...pictures.map(({ name, about, picture }) => { const b = el('button', { type: 'button' }, el('img', { src: this.url(picture), alt: '' }), el('span', {}, el('strong', {}, name), about)); b.addEventListener('click', () => pick(picture)); return b }))
   }
-  paintings(all: readonly Painting[], pin: (p: Painting) => void, share: (p: Painting) => void) {
+  paintings(all: readonly Painting[], act: Record<'pin' | 'share' | 'name' | 'more', (p: Painting) => void>) {
     this.forget(); $('none').hidden = all.length > 0
     $('paintings').replaceChildren(...all.map(p => {
-      const name = SHEETS.find(s => s.id === p.sheet)?.name ?? '', pinned = el('button', { type: 'button', 'aria-pressed': String(p.pinned), 'aria-label': `Pin ${name}, ${day(p.date)}` }, p.pinned ? 'Pinned' : 'Pin'), send = el('button', { type: 'button', 'aria-label': `Share ${name}, ${day(p.date)}` }, 'Share')
-      pinned.addEventListener('click', () => { p.pinned = !p.pinned; pinned.textContent = p.pinned ? 'Pinned' : 'Pin'; pinned.setAttribute('aria-pressed', String(p.pinned)); pin(p) })
-      send.addEventListener('click', () => share(p))
-      return el('li', {}, el('img', { src: this.url(p.picture), alt: `A painting of ${name}`, loading: 'lazy' }), el('p', {}, el('span', {}, name, el('small', {}, day(p.date) + (p.time ? ` · ${clock(p.time, true)}` : ''))), pinned, send))
+      const sheet = SHEETS.find(s => s.id === p.sheet)?.name ?? '', button = (text: string, press: () => void) => { const b = el('button', { type: 'button' }, text); b.addEventListener('click', press); return b }
+      const pin = button('', () => { p.pinned = !p.pinned; label(); act.pin(p) }), send = button('Share', () => act.share(p)), more = button('Paint more', () => act.more(p)), picture = el('img', { src: this.url(p.picture), loading: 'lazy' })
+      const name = el('input', { type: 'text', value: p.name ?? '', placeholder: sheet, maxlength: '40', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': `Name of the painting of ${sheet}, ${day(p.date)}` }) as HTMLInputElement
+      const label = () => {
+        const which = `${p.name || sheet}, ${day(p.date)}`
+        pin.textContent = p.pinned ? 'Pinned' : 'Pin'; pin.setAttribute('aria-pressed', String(p.pinned)); picture.setAttribute('alt', `Your painting ${p.name || `of ${sheet}`}`)
+        for (const [b, does] of [[pin, 'Pin'], [send, 'Share'], [more, 'Paint more of']] as const) b.setAttribute('aria-label', `${does} ${which}`)
+      }
+      name.addEventListener('change', () => { p.name = name.value.trim(); label(); act.name(p) }); label()
+      return el('li', {}, picture, name, el('small', {}, `${day(p.date)}${p.time ? ` · ${clock(p.time, true)}` : ''}`), el('p', {}, ...p.more ? [more] : [], send, pin))
     }))
   }
 }

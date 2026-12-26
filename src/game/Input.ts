@@ -24,6 +24,7 @@ export class Input {
     const { signal } = this.controller
     addEventListener('keydown', e => {
       const c = KEYS[e.code]
+      if (e.target instanceof HTMLInputElement && e.target.type === 'text') return // somebody's typing a name
       if (!c || e.metaKey || e.ctrlKey || e.altKey || !this.active && c !== 'pause' && c !== 'mute') return
       if (this.active && e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return
       e.preventDefault()
@@ -78,13 +79,13 @@ export class Input {
     this.held.clear(); this.pressed.clear(); this.stick = undefined; this.steer = 0
     for (const el of document.querySelectorAll<HTMLElement>('.pressed')) el.classList.remove('pressed')
   }
-  /** Call once for each step. `yaw` is where the car points, clockwise from the top of the page. Steering eases towards a key, and faster back to the middle. */
-  controls(dt: number, yaw: number): Controls {
+  /** Call once for each step. Steering eases towards a key, and faster back to the middle. */
+  controls(dt: number, { yaw, speed }: { yaw: number; speed: number }): Controls {
     let target = (this.is('right') ? 1 : 0) - (this.is('left') ? 1 : 0), eager = 1
     if (this.stick) {
-      // Push the way you want to go, and the car steers itself round to it.
+      // Push the way you want to go, and the car steers itself round to it. Backwards, that takes the other lock.
       const { x, z } = this.stick, push = Math.hypot(x, z)
-      target = push < 0.2 ? 0 : clamp(wrap(Math.atan2(x, -z) - yaw) * 2, -1, 1); eager = 2
+      target = push < 0.2 ? 0 : clamp(wrap(Math.atan2(x, -z) - yaw) * 2, -1, 1) * (speed < 0 ? -1 : 1); eager = 2
     }
     const rate = (target === 0 || Math.sign(target) !== Math.sign(this.steer) ? 9 : 5) * eager
     this.steer += Math.sign(target - this.steer) * Math.min(Math.abs(target - this.steer), rate * dt)

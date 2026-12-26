@@ -6,15 +6,17 @@ import { POTS } from '../sim/Race.ts'
 import type { Happening, Mode, Options, Result } from '../sim/Race.ts'
 import { SHEETS, sheetOf } from '../sim/Sheets.ts'
 import type { SheetId } from '../sim/Sheets.ts'
+import { PIGMENTS } from '../sim/Tank.ts'
 import { $, UI, clock, day, ordinal } from '../ui/UI.ts'
 import type { State } from '../ui/UI.ts'
 import { Board, STEP } from './Board.ts'
 import { Overhead } from './Camera.ts'
 import { Input } from './Input.ts'
 import { Paint } from './Paint.ts'
-import { print, share } from './Print.ts'
+import { print, share, stamp } from './Print.ts'
 import { Sound } from './Sound.ts'
-import { change, keep, loadBest, loadLast, loadMuted, loadRaces, paintings, saveBest, saveLast, saveMuted, saveRaces } from './Storage.ts'
+import { change, keep, layerOf, loadBest, loadLast, loadMuted, loadRaces, paintings, saveBest, saveLast, saveMuted, saveRaces } from './Storage.ts'
+import type { Layer, Painting } from './Storage.ts'
 
 /** Milliseconds on, off, on… */
 const FEEL = { drift: [14, 46], pot: [30], kick: [40, 30, 60], end: [60, 60, 60, 60, 140] }
@@ -24,6 +26,11 @@ const LEAVE = 1.1, SHOW = 3.9
 const SHOWING = 75
 
 export interface Start { sheet?: SheetId; mode?: Mode; /** Drives by itself. */ bot?: boolean; laps?: number; seed?: number; /** Goes straight to the finished picture. */ print?: boolean; touch?: boolean; stats?: boolean }
+
+/** A painting to go on with: `id` is its number in the portfolio, if it's in there. */
+interface Going { sheet: SheetId; name: string; id: number | null; layer: Layer }
+const title = (p: Painting) => p.name || sheetOf(p.sheet)?.name || 'Painting'
+const when = (date: number, time?: number) => day(date) + (time === undefined ? '' : ` · ${clock(time, true)}`)
 
 export class Game {
   private gl: WebGLRenderer
@@ -45,6 +52,11 @@ export class Game {
   private result?: Result
   /** The picture in the portfolio that this painting is. */
   private kept?: Promise<number | null>
+  /** The paint of the painting that's just been finished. */
+  private layer?: Promise<Layer>
+  /** What you've called this painting, if you have. */
+  private called = ''
+  private going?: Going
   private finished = { date: 0, time: undefined as number | undefined }
   private slidYet = 0
   private last = 0
@@ -80,14 +92,16 @@ export class Game {
     this.input.bindStick($('stick')); this.input.bind($('drift'), 'drift'); this.input.bind($('brake'), 'brake')
     $('pot').addEventListener('pointerdown', e => { e.preventDefault(); this.input.tap('use') })
     const press = (id: string, act: () => void) => { const b = $(id); this.haptics.button(b); b.addEventListener('click', () => { this.sound?.tap(); act() }, { signal }) }
-    press('start', () => this.play()); press('resume', () => this.resume()); press('restart', () => this.play()); press('leave', () => this.title()); press('done', () => { this.board.race.end(); this.resume() })
+    press('start', () => this.play()); press('resume', () => this.resume()); press('restart', () => this.going ? void this.goOn(this.going) : this.play()); press('leave', () => this.title()); press('done', () => { this.board.race.end(); this.resume() })
     press('again', () => this.play()); press('home', () => this.title()); press('next', () => { this.sheet = SHEETS[(SHEETS.findIndex(s => s.id === this.sheet) + 1) % SHEETS.length]!.id; this.play() })
-    press('open-share', () => void this.offer()); press('share-back', () => this.show('results')); press('open-sign', () => this.show('sign')); press('signed', () => { this.show('results'); this.keepIt() })
+    press('open-share', () => void this.offer()); press('share-back', () => this.show('results')); press('more', () => void this.more()); press('open-sign', () => this.show('sign')); press('signed', () => { this.show('results'); this.keepIt() })
     press('open-folio', () => void this.folio()); press('folio-back', () => this.show('title')); press('pause', () => this.pause()); press('mute', () => this.mute())
     $('choose').addEventListener('change', () => { this.sound?.tap(); const { mode, sheet } = this.ui.choice, other = sheet !== this.sheet; this.mode = mode; this.sheet = sheet; this.choose(); if (other) this.backdrop() }, { signal })
-    canvas.addEventListener('pointerdown', e => { if (this.state === 'sign') { canvas.setPointerCapture(e.pointerId); const { x, z } = this.pen = this.spot(e); this.stroke({ x: x - 0.1, z }, { x: x + 0.1, z }, 0.2) } }, { signal })
+    canvas.addEventListener('pointerdown', e => { if (this.state === 'sign') { (document.activeElement as HTMLElement | null)?.blur(); canvas.setPointerCapture(e.pointerId); const { x, z } = this.pen = this.spot(e); this.stroke({ x: x - 0.1, z }, { x: x + 0.1, z }, 0.2) } }, { signal })
     canvas.addEventListener('pointermove', e => this.write(e), { signal })
     for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { this.pen = undefined }, { signal })
+    const name = $<HTMLInputElement>('name')
+    name.addEventListener('input', () => { this.called = name.value.trim(); this.caption() }, { signal })
     $('mute').setAttribute('aria-pressed', String(this.muted))
     if (start.stats) root.append(this.stats = Object.assign(document.createElement('div'), { className: 'stats' }))
 
@@ -126,11 +140,22 @@ export class Game {
   private play() {
     this.ui.root.dataset.mode = this.mode; saveLast(this.mode, this.sheet)
     this.lay(this.mode, { auto: this.start.bot, laps: this.start.laps, seed: this.start.seed ?? Date.now() })
-    this.after = 0; this.result = undefined; this.kept = undefined; this.slidYet = 0
+    this.after = 0; this.result = undefined; this.kept = this.layer = this.going = undefined; this.name(''); this.slidYet = 0
     this.show('playing'); this.sound?.setActive(true); this.ui.hud(this.board.race)
     if (this.mode === 'doodle') this.ui.toast('Doodle', SHEETS.find(s => s.id === this.sheet)!.name)
-    if (this.mode === 'doodle') this.ui.hint('Paint what you like, then pause to finish'); else if (loadRaces() < 3) this.ui.hint(this.ui.root.classList.contains('touching') ? 'Push the stick the way you want to go. Hold Drift in the corners: that’s what paints.' : '↑ to go, ← → to steer. Hold Space in the corners to drift: that’s what paints.'); else this.ui.hint('')
+    if (this.mode === 'doodle') this.ui.hint('Paint what you like, then pause to finish'); else if (loadRaces() < 3) this.ui.hint(this.ui.root.classList.contains('touching') ? 'Push the stick the way you want to go. Hold Drift to paint, but it slows you down.' : '↑ to go, ← → to steer. Hold Space to drift and paint, but it slows you down.'); else this.ui.hint('')
   }
+  private name(to: string) { this.called = to; $<HTMLInputElement>('name').value = to }
+  /** Back to a painting, with no rivals and no clock, whatever it was before. */
+  private async goOn(going: Going) {
+    const was = this.state, paint = await this.paint.open(new Blob([going.layer.paint], { type: 'image/jpeg' }))
+    if (this.state !== was) return paint.dispose()
+    this.mode = 'doodle'; this.sheet = going.sheet; this.play()
+    this.paint.restore(paint); this.board.race.coverage.restore(going.layer.colours)
+    this.going = going; this.kept = Promise.resolve(going.id); this.name(going.name)
+    this.ui.toast(going.name || sheetOf(going.sheet)!.name, 'Carry on where you left off')
+  }
+  private async more() { const layer = await this.layer, id = await this.kept ?? null; if (layer && this.state === 'results') await this.goOn({ sheet: this.board.race.sheet.id, name: this.called, id, layer }) }
   /** Runs the whole race at once. */
   private rush() {
     const { race } = this.board
@@ -153,36 +178,42 @@ export class Game {
     this.ui.results(race, r, record)
   }
   private leave() {
-    this.board.leave()
-    const { date, time } = this.finished, { sheet } = this.board.race
-    void document.fonts.load('66px "Caveat Brush"').finally(() => this.board.paper.write(sheet.name, day(date) + (time === undefined ? '' : ` · ${clock(time, true)}`)))
+    this.board.leave(); void document.fonts.load('66px "Caveat Brush"').finally(() => this.caption())
   }
+  private get heading() { return this.called || this.board.race.sheet.name }
+  private caption() { this.board.paper.write(this.heading, when(this.finished.date, this.finished.time)) }
   private picture(crop: 'whole' | 'square' | 'tall' = 'whole', long?: number) { return print(this.gl, this.board.scene, this.board.race.coverage.owner, crop, long) }
   /** Puts the painting in the portfolio, or changes the one that's there. */
   private keepIt() {
-    const { race } = this.board, { date, time } = this.finished, stars = this.result?.stars ?? 0, was = this.kept
+    const { race, paper } = this.board, { date, time } = this.finished, stars = this.result?.stars ?? 0, was = this.kept, name = this.called
+    // Both are read off the sheet before anything else can happen to it.
+    paper.caption.visible = false; const drawn = this.picture('whole', 1400); paper.caption.visible = true
+    const layer = this.layer = this.paint.save().then(async paint => ({ paint: await paint.arrayBuffer(), colours: race.coverage.colours })); layer.catch(() => { /* seen below */ })
     this.kept = (async () => {
       try {
-        const picture = await this.picture('whole', 1400), id = await was
-        if (id) { await change(id, { picture }); return id }
-        const now = await keep({ sheet: race.sheet.id, mode: race.mode, date, time, stars, picture })
+        const painting = { sheet: race.sheet.id, mode: race.mode, date, time, stars, name, bare: true, picture: await drawn }, id = await was
+        if (id && await change(id, painting, await layer)) return id
+        const now = await keep(painting, await layer)
         this.ui.kept(now === null ? 'Every painting in your portfolio is pinned, so this one isn’t kept.' : ''); return now
       } catch { this.ui.kept('This browser can’t keep paintings, so share it if you like it.'); return null }
     })()
   }
-  private get name() { return `Wet Paint Racing - ${this.board.race.sheet.name}` }
   private async offer() {
     // The pictures are made before you choose one, because a share sheet only opens straight after a press.
     const [whole, square, tall] = await Promise.all([this.picture('whole'), this.picture('square'), this.picture('tall')])
     if (this.state !== 'results') return
-    this.ui.crops([{ name: 'Whole', about: 'edges and all', picture: whole }, { name: 'Square', about: 'the best of it', picture: square }, { name: 'Tall', about: 'for a phone’s wallpaper', picture: tall }], picture => { this.sound?.tap(); void share(picture, this.name) })
+    this.ui.crops([{ name: 'Whole', about: 'edges and all', picture: whole }, { name: 'Square', about: 'the best of it', picture: square }, { name: 'Tall', about: 'for a phone’s wallpaper', picture: tall }], picture => { this.sound?.tap(); void share(picture, `Wet Paint Racing - ${this.heading}`) })
     this.show('share')
   }
   private async folio() {
     let all: Awaited<ReturnType<typeof paintings>> = []
     try { all = await paintings() } catch { /* nothing can be kept here */ }
     if (this.state !== 'title') return
-    this.ui.paintings(all, p => { this.sound?.tap(); void change(p.id, { pinned: p.pinned }) }, p => { this.sound?.tap(); void share(p.picture, `Wet Paint Racing - ${sheetOf(p.sheet)?.name ?? 'Painting'}`) })
+    const send = async (p: Painting) => share(p.bare ? await stamp(p.picture, title(p), when(p.date, p.time), !!sheetOf(p.sheet)?.dark) : p.picture, `Wet Paint Racing - ${title(p)}`)
+    this.ui.paintings(all, {
+      pin: p => { this.sound?.tap(); void change(p.id, { pinned: p.pinned }) }, share: p => { this.sound?.tap(); void send(p) }, name: p => void change(p.id, { name: p.name }),
+      more: async p => { this.sound?.tap(); const layer = await layerOf(p.id); if (layer) await this.goOn({ sheet: p.sheet, name: p.name ?? '', id: p.id, layer }) },
+    })
     this.show('folio')
   }
 
@@ -222,7 +253,7 @@ export class Game {
     const { board, state } = this, { race } = board, { you } = race
     if (state === 'playing') {
       if (this.input.took('use')) race.use(you)
-      board.update(dt, step => this.input.controls(step, you.car.yaw))
+      board.update(dt, step => this.input.controls(step, you.car))
     } else if (state === 'title') { board.update(dt); if (race.time > SHOWING) this.backdrop() }
     else if (state === 'ending') {
       const was = this.after; this.after += dt; board.update(dt)
@@ -244,7 +275,7 @@ export class Game {
     if ((this.hudDue -= dt) <= 0) { this.hudDue = 0.12; this.ui.hud(race) }
     if (sliding && race.time > 0 && (this.slidYet += dt) > 1.5) this.ui.hint('')
     const under = race.coverage.colourAt(car.x, car.z), on = race.time >= 0
-    this.sound?.update(on ? { speed: car.speed, slide: car.drifting ? car.slide : 0, wet: under !== undefined, dark: !!race.sheet.dark, colours: tank.empty ? [] : [tank.left, tank.right, ...under === undefined ? [] : [under]] } : undefined)
+    this.sound?.update(on ? { speed: Math.abs(car.speed), slide: car.drifting ? Math.max(car.slide, 0.5) : 0, wet: under !== undefined, dark: !!race.sheet.dark, colours: tank.empty ? [] : [tank.left, tank.right, ...under === undefined ? [] : [under]] } : undefined)
     this.haptics.loop(sliding ? FEEL.drift : undefined)
     if (this.stats) this.stats.textContent = `${car.speed.toFixed(1)} m/s  slide ${car.slide.toFixed(2)}  slip ${car.slip.toFixed(2)}  held ${car.held.toFixed(1)}\n${this.gl.info.render.calls} calls  ×${this.ratio.toFixed(2)}`
   }
@@ -257,6 +288,7 @@ export class Game {
     if (!me) return
     if (type === 'lap' && race.mode === 'race') { ui.toast(n === race.laps - 1 ? 'Last lap' : `Lap ${n + 1}`); sound?.lap() }
     if (type === 'pot' && kind) { sound?.plop(n); this.haptics.play(FEEL.pot); if (kind !== 'refill' && loadRaces() < 6) ui.toast(POTS[kind].name, POTS[kind].does, 1.3) }
+    if (type === 'colour') { const now = [...new Set([you.tank.colour, you.tank.second ?? you.tank.colour])]; ui.toast('Colour changed!', now.map(c => PIGMENTS[c]!.name).join(' and '), 1.4, now) }
     if (type === 'use') { sound?.use(n); this.haptics.play(FEEL.kick) }
     if (type === 'kick') { sound?.kick(); this.haptics.play(FEEL.kick) }
     if (type === 'gate') sound?.count(true)

@@ -5,6 +5,7 @@ import type { Race } from '../sim/Race.ts'
 import { HALF, SHEET } from '../sim/Path.ts'
 import { fieldOf } from '../sim/Sheets.ts'
 import { LAY, paper, uniform } from './Look.ts'
+import { WORDS, pencil } from './Print.ts'
 import { soak } from './Paint.ts'
 import type { Paint } from './Paint.ts'
 
@@ -82,18 +83,13 @@ export class Paper {
     }))
     this.mesh.rotation.x = -Math.PI / 2; this.mesh.position.set(SHEET.w / 2, 0, SHEET.h / 2)
 
-    this.canvas.width = 2560; this.canvas.height = 80
+    pencil(this.canvas, '', '')
     this.words = new CanvasTexture(this.canvas); this.words.minFilter = LinearFilter; this.words.generateMipmaps = false
-    this.caption = new Mesh(new PlaneGeometry(116, 3.625), new ShaderMaterial({ vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `uniform sampler2D words; uniform float dark; varying vec2 vUv; void main() { float a = texture2D(words, vUv).a * .8; gl_FragColor = vec4(mix(vec3(1.), vec3(.36, .34, .33), a), 1.); if (dark > .5) gl_FragColor = vec4(vec3(.85), a); }`, uniforms: { words: uniform(this.words as Texture), dark }, transparent: true, depthWrite: false, ...(sheet.dark ? {} : { blending: MultiplyBlending, premultipliedAlpha: true }) }))
-    this.caption.rotation.x = -Math.PI / 2; this.caption.position.set(SHEET.w / 2, 0.01, SHEET.h - 2.9); this.caption.visible = false
+    this.caption = new Mesh(new PlaneGeometry(WORDS.w, WORDS.h), new ShaderMaterial({ vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `uniform sampler2D words; uniform float dark; varying vec2 vUv; void main() { float a = texture2D(words, vUv).a * .8; gl_FragColor = vec4(mix(vec3(1.), vec3(.36, .34, .33), a), 1.); if (dark > .5) gl_FragColor = vec4(vec3(.85), a); }`, uniforms: { words: uniform(this.words as Texture), dark }, transparent: true, depthWrite: false, ...(sheet.dark ? {} : { blending: MultiplyBlending, premultipliedAlpha: true }) }))
+    this.caption.rotation.x = -Math.PI / 2; this.caption.position.set(SHEET.w / 2, 0.01, SHEET.h - WORDS.up); this.caption.visible = false
   }
 
-  write(left: string, right: string) {
-    const x = this.canvas.getContext('2d')!, { width, height } = this.canvas
-    x.clearRect(0, 0, width, height); x.font = '66px "Caveat Brush"'; x.textBaseline = 'middle'; x.fillStyle = '#000'
-    x.textAlign = 'left'; x.fillText(left, 8, height / 2 + 2); x.textAlign = 'right'; x.fillText(right, width - 8, height / 2 + 2)
-    this.words.needsUpdate = true; this.caption.visible = true
-  }
+  write(left: string, right: string) { pencil(this.canvas, left, right); this.words.needsUpdate = true; this.caption.visible = true }
 
   /** Lets colour spread into the scenery, and `least` everywhere. Every so often is enough. */
   spread(coverage: Coverage, least = 0) {

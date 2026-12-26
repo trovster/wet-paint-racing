@@ -37,6 +37,10 @@ export class Coverage {
       if (this.road[at]) { this.counts[racer]!++; if (was) this.counts[was - 1]!-- }
     }
   }
+  /** The colour on top of every square, to keep: 0 for bare paper, or the colour plus 1. */
+  get colours() { return this.owner.map((o, i) => o && this.colour[i]! + 1) }
+  /** Puts that back on a bare sheet. It's all the first racer's now. */
+  restore(colours: Uint8Array) { colours.forEach((c, i) => { if (c) { this.owner[i] = 1; this.colour[i] = c - 1; if (this.road[i]) this.counts[0]!++ } }) }
   /** How much of the road is this racer's, from 0 to 1. */
   share(racer: number) { return this.counts[racer]! / this.total }
   /** How much of the road is anyone's. */

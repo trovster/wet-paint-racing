@@ -66,6 +66,6 @@ export class Driver {
     // Sliding, the car only turns as fast as its nose is ahead of it. So point the nose as far in as this bend needs.
     const steer = drift ? clamp(wrap(car.course + clamp(2 * car.speed * Math.sin(off) / Math.hypot(x - car.x, z - car.z) / SLIDE, -0.9, 0.9) - car.yaw) * 4, -1, 1) : clamp(off * 2.6 + wrap(car.course - car.yaw) * 0.5, -1, 1)
     const over = car.speed - limit
-    return { steer, throttle: over > 0 ? 0 : 1, brake: over > 1.5 ? clamp(over / 5, 0.31) : 0, drift, pace: style.pace * keen }
+    return { steer, throttle: over > 0 ? 0 : 1, brake: over > 1.5 ? clamp(over / 5, 0.31) : 0, drift, light: true, pace: style.pace * keen }
   }
 }
