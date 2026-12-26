@@ -4,9 +4,11 @@
 
 > **Leave your mark on every corner.**
 
-A watercolour racer, built with three.js. The track is a sheet of paper, and your tyres are wet with paint. Every lap leaves hair-thin lines, every drift leaves a wash, and when the race is over the road is a painting that you can sign, keep and send.
+[![Play Wet Paint Racing](play-the-game.svg)](https://wet-paint-racing.games.trovster.com)
+<br>
+[Find out more](https://games.trovster.com/wet-paint-racing/)
 
-Play it at https://wet-paint-racing.games.trovster.com
+A watercolour racer, built with three.js. The track is a sheet of paper, and your tyres are wet with paint. Every lap leaves hair-thin lines, every drift leaves a wash, and when the race is over the road is a painting that you can sign, keep and send.
 
 | | Touch | Keyboard |
 | --- | --- | --- |
