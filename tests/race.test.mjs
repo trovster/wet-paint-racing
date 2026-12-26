@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { after, describe, test } from 'node:test'
+import { modules } from './harness.mjs'
+
+const { server, result: [{ Car, CAR, cornerSpeed }, { Tank, PENCIL }, { Race, TURF, LAPS }, { SHEETS, sheetOf }, { makesWay, ROOM }, { Coverage }, { frame }] } = await modules(['sim/Car', 'sim/Tank', 'sim/Race', 'sim/Sheets', 'sim/Folio', 'sim/Coverage', 'game/Print'])
+after(() => server.close())
+const DT = 1 / 120, idle = { steer: 0, throttle: 0, brake: 0, drift: false }
+/** Runs a race with everyone driving themselves, until it's over or time is up. */
+function run(sheet, mode, options, limit = 240, each) {
+  const race = new Race(sheet, mode, { auto: true, ...options })
+  while (!race.over && race.time < limit) { race.step(DT, idle); each?.(race); race.marks.length = race.events.length = 0 }
+  return race
+}
+
+test('it counts 3, 2, 1 and goes', () => {
+  const race = new Race(sheetOf('first-wash'), 'race', { auto: true }), said = []
+  while (race.time < 0.5) { race.step(DT, idle); said.push(...race.events.splice(0).filter(e => ['count', 'go'].includes(e.type)).map(e => e.type === 'go' ? 'go' : e.n)) }
+  assert.deepEqual(said, [3, 2, 1, 'go'])
+})
+
+describe('the car', () => {
+  /** Turns right through a quarter, and says how long it took and how much it slid. */
+  const bend = drift => {
+    const car = new Car(); car.speed = 20
+    let slid = 0, time = 0
+    for (; car.course < Math.PI / 2 && time < 6; time += DT) { const was = car.speed * DT; car.step(DT, { steer: drift ? 0.9 : 0.55, throttle: 1, brake: 0, drift }); if (car.drifting) slid += was }
+    return { car, slid, time }
+  }
+  test('it gets up to speed in a few seconds, and never past the top', () => {
+    const car = new Car()
+    for (let t = 0; t < 4; t += DT) car.step(DT, { ...idle, throttle: 1 })
+    assert.ok(car.speed > CAR.top * 0.85 && car.speed <= CAR.top, `${car.speed}`)
+  })
+  test('gentle steering grips, and the drift button lets go', () => {
+    assert.equal(bend(false).slid, 0)
+    const d = bend(true)
+    assert.ok(d.slid > 8, `${d.slid} m`)
+    assert.ok(d.car.speed < bend(false).car.speed - 1, 'sliding costs speed')
+  })
+  test('a slide never becomes a spin, however long it is held', () => {
+    const car = new Car(); car.speed = 25
+    for (let t = 0; t < 8; t += DT) { car.step(DT, { steer: 1, throttle: 1, brake: 0, drift: true }); assert.ok(Math.abs(car.slip) < 1.1, `${car.slip}`) }
+  })
+  test('letting go catches it within a second, and a long drift gives a push', () => {
+    const car = new Car(); car.speed = 22
+    for (let t = 0; t < 1.5; t += DT) car.step(DT, { steer: 1, throttle: 1, brake: 0, drift: true })
+    let pushed = false
+    for (let t = 0; t < 1; t += DT) pushed = car.step(DT, { ...idle, throttle: 1 }) || pushed
+    assert.ok(pushed && Math.abs(car.slip) < 0.05)
+  })
+  test('a barrier costs speed and never turns it round', () => {
+    for (const course of [0.3, 0.9, 1.4]) { const car = new Car(); car.speed = 24; car.course = car.yaw = course; const hit = car.scrape(0, 1); assert.ok(hit > 0 && car.speed < 24 && Math.abs(car.course) < 0.2 && Math.abs(car.slip) < Math.PI / 2) }
+  })
+  test('tighter bends are slower', () => { assert.equal(cornerSpeed(0), CAR.top); assert.ok(cornerSpeed(1 / 6) < cornerSpeed(1 / 12)) })
+})
+
+describe('the tank', () => {
+  test('drifting uses far more than rolling, it never goes below nothing, and then it draws in pencil', () => {
+    const roll = new Tank(0), slide = new Tank(0)
+    roll.use(50, 0); slide.use(50, 2)
+    assert.ok(1 - slide.amount > 8 * (1 - roll.amount))
+    slide.use(9999, 2)
+    assert.equal(slide.amount, 0); assert.deepEqual([slide.left, slide.right], [PENCIL, PENCIL])
+  })
+  test('a refill is half a tank, and changes the colour', () => { const t = new Tank(2); t.use(9999, 2); t.refill(4); assert.equal(t.amount, 0.5); assert.equal(t.left, 4); t.refill(1); t.refill(1); assert.equal(t.amount, 1) })
+})
+
+test('coverage counts what is on top, on the road, once', () => {
+  const c = new Coverage(2, (_, x) => x < 64)
+  c.paint(0, 0, 10, 10, 30, 10, 2); const a = c.share(0)
+  c.paint(0, 0, 10, 10, 30, 10, 2); assert.equal(c.share(0), a)
+  c.paint(1, 3, 20, 10, 40, 10, 2); assert.ok(c.share(0) < a && c.share(1) > 0); assert.equal(c.colourAt(25, 10), 3); assert.equal(c.colourAt(12, 10), 0)
+  assert.ok(Math.abs(c.share(0) + c.share(1) - c.painted) < 1e-9)
+  const before = c.painted; c.paint(1, 3, 80, 10, 100, 10, 2); assert.equal(c.painted, before)
+})
+
+for (const sheet of SHEETS) test(`everyone finishes ${sheet.name}, and every colour in a tank came from somewhere`, () => {
+  const first = run(sheet, 'race', { seed: 5 }), { you } = first, times = [you.finished]
+  assert.ok(you.finished > 25 && you.finished < 110, `${you.finished} s`)
+  // Let the others get home too.
+  while (first.racers.some(r => r.finished === undefined) && first.time < 160) first.step(DT, idle)
+  for (const r of first.racers) { assert.ok(r.finished, `${r.style.name} got to ${r.total.toFixed(0)} m of ${(first.path.length * LAPS).toFixed(0)}`); times.push(r.finished) }
+  assert.ok(Math.max(...times) - Math.min(...times) < 26, `${times.map(t => t.toFixed(1))}`)
+  const { shares } = first.result()
+  assert.ok(shares.reduce((a, b) => a + b) <= first.coverage.painted + 1e-9 && first.coverage.painted < 1)
+  for (const r of first.racers) { assert.ok(r.tank.amount >= 0 && r.tank.had.has(r.tank.colour)); assert.ok(r.id === 0 || r.tank.colour === r.own) }
+  const turf = run(sheet, 'turf', { seed: 9 })
+  assert.ok(turf.over && turf.time >= TURF && turf.time < TURF + 0.1)
+  assert.equal(turf.you.tank.colour, turf.you.own, 'a turf war keeps to your own colour')
+  assert.ok(turf.coverage.painted > 0.3, `${turf.coverage.painted}`)
+})
+
+test('drifting a lap is slower than driving it cleanly, and paints at least five times as much', () => {
+  const lap = wild => {
+    const race = new Race(sheetOf('first-wash'), 'race', { auto: true, seed: 3 })
+    race.racers.length = 1; race.pots.length = 0
+    race.you.driver.style = { name: '', pace: 1, wild, wide: 0, wander: 0 }
+    while (!race.over && race.time < 200) race.step(DT, idle)
+    return { time: race.you.finished, share: race.coverage.share(0) }
+  }
+  const clean = lap(0), slid = lap(1)
+  assert.ok(slid.time > clean.time + 0.8, `${clean.time} ${slid.time}`)
+  assert.ok(slid.share > 5 * clean.share && slid.share > 0.08, `${clean.share} ${slid.share}`)
+})
+
+test('the same seed is the same race', () => {
+  const a = run(sheetOf('teacup'), 'race', { seed: 2, laps: 1 }), b = run(sheetOf('teacup'), 'race', { seed: 2, laps: 1 })
+  assert.deepEqual(a.racers.map(r => [r.car.x, r.car.z, r.tank.amount]), b.racers.map(r => [r.car.x, r.car.z, r.tank.amount]))
+})
+
+test('three stars take first place and the most paint', () => {
+  const race = new Race(sheetOf('teacup'), 'race')
+  race.racers[0].total = 500; assert.equal(race.result().stars, 3, 'nobody has painted yet, so you share first place for it')
+  race.coverage.paint(1, 0, 20, 48, 14, 40, 3); assert.equal(race.result().stars, 2)
+  race.racers[0].total = -500; assert.equal(race.result().stars, 1)
+})
+
+test('a doodle has every pot and no end, until you say so', () => {
+  const race = new Race(sheetOf('first-wash'), 'doodle')
+  assert.equal(race.racers.length, 1); assert.equal(new Set(race.pots.map(p => p.kind)).size, 6)
+  for (let t = 0; t < 30; t += DT) race.step(DT, { steer: Math.sin(t), throttle: 1, brake: 0, drift: true })
+  assert.ok(!race.over && race.you.tank.amount === 1); race.end(); assert.ok(race.over)
+})
+
+test('each pot does what it says', () => {
+  const race = new Race(sheetOf('teacup'), 'race', { seed: 1 }), { you } = race, use = kind => { you.pocket = kind; you.pocketColour = 3; race.use(you) }
+  use('second'); assert.deepEqual([you.tank.left, you.tank.right], [0, 3])
+  use('fat'); assert.ok(you.fat > 5)
+  use('water'); assert.ok(you.water > 50)
+  use('flick'); assert.ok(you.car.kick > 0)
+  const marks = race.marks.length; use('splatter'); assert.ok(race.marks.slice(marks).some(m => m.kind === 'blot' && m.r > 2))
+  assert.equal(you.pocket, undefined)
+})
+
+test('the 25th painting replaces the oldest that is not pinned', () => {
+  const kept = Array.from({ length: ROOM }, (_, i) => ({ id: i + 1, pinned: i < 3 }))
+  assert.equal(makesWay(kept.slice(1)), undefined); assert.equal(makesWay(kept), 4)
+  assert.equal(makesWay(kept.map(k => ({ ...k, pinned: true }))), null)
+})
+
+test('the smaller pictures slide to where the paint is, and stay on the paper', () => {
+  for (const crop of ['square', 'tall']) for (const at of [0, 60, 127]) {
+    const owner = new Uint8Array(Coverage.cols * Coverage.rows)
+    for (let j = 0; j < Coverage.rows; j++) owner[j * Coverage.cols + at * 2] = 1
+    const { x, z, w, h } = frame(crop, owner)
+    assert.ok(x >= 4 && z >= 4 && x + w <= 124.5 && z + h <= 92, `${crop} ${x} ${w}`)
+    if (at === 60) assert.ok(x <= 60 && x + w >= 60, `${crop} has the paint in it`)
+  }
+})
