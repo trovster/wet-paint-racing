@@ -141,25 +141,28 @@ input[type='text'] { font: inherit; font-size: 21px; color: inherit; width: 100%
 #toast i { display: inline-block; width: 0.95em; height: 0.95em; margin-right: 0.35em; vertical-align: -0.12em; border-radius: 60% 45% 55% 50%; background: var(--c); }
 #hint { position: absolute; left: 50%; translate: -50% 0; bottom: calc(26px + var(--bottom)); width: max-content; max-width: calc(100% - 40px); padding: 8px 20px 9px; font-size: 24px; text-align: center; text-wrap: balance; pointer-events: none; background: rgb(251 245 230 / 0.94); border-radius: var(--torn); box-shadow: 0 2px 8px rgb(30 20 10 / 0.25); opacity: 0; transition: opacity 0.3s; }
 #hint.on { opacity: 1; }
-.touching #hint { bottom: calc(228px + var(--bottom)); }
+.touching #hint { bottom: calc(118px + var(--bottom)); }
 
 #controls { position: absolute; inset: 0; pointer-events: none; }
 #controls > * { position: absolute; pointer-events: auto; touch-action: none; }
+/* A thumb that lands just outside still counts. */
+#controls > *::before { content: ''; position: absolute; inset: -6px; }
 #app:not(.touching) #steer, #app:not(.touching) .pedal { display: none; }
-#steer { left: calc(20px + var(--left)); bottom: calc(26px + var(--bottom)); width: min(190px, 100vw - 186px); height: 108px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 54px; overflow: hidden; background: rgb(251 245 230 / 0.82); border: 2.5px solid var(--ink); }
-#steer svg { width: 100%; height: 100%; padding: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-#steer svg + svg { border-left: 2.5px solid var(--ink); }
+#steer { left: calc(20px + var(--left)); bottom: calc(26px + var(--bottom)); width: 128px; height: 60px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 30px; background: rgb(251 245 230 / 0.82); border: 2.5px solid var(--ink); }
+#steer svg { width: 100%; height: 100%; padding: 13px; border-radius: 28px 0 0 28px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#steer svg + svg { border-left: 2.5px solid var(--ink); border-radius: 0 28px 28px 0; }
 #steer .pressed { background: var(--ink); color: #fff; }
-.pedal { display: grid; place-items: center; border-radius: 50%; font-size: 21px; background: rgb(251 245 230 / 0.82); border: 2.5px solid var(--ink); }
+.pedal { display: grid; place-items: center; border-radius: 50%; font-size: 17px; background: rgb(251 245 230 / 0.82); border: 2.5px solid var(--ink); }
 .pedal span { pointer-events: none; }
-#drift { right: calc(20px + var(--right)); bottom: calc(26px + var(--bottom)); width: 128px; height: 128px; font-size: 30px; background: rgb(200 18 79 / 0.9); border-color: #fff6e4; color: #fff; }
-#brake { right: calc(156px + var(--right)); bottom: calc(20px + var(--bottom)); width: 76px; height: 76px; }
+#drift { right: calc(20px + var(--right)); bottom: calc(26px + var(--bottom)); width: 80px; height: 80px; font-size: 23px; background: rgb(200 18 79 / 0.9); border-color: #fff6e4; color: #fff; }
+#brake { right: calc(112px + var(--right)); bottom: calc(26px + var(--bottom)); width: 56px; height: 56px; }
 .pedal.pressed { scale: 0.93; filter: brightness(0.88); }
 #pot { right: calc(20px + var(--right)); bottom: calc(24px + var(--bottom)); width: 84px; height: 84px; min-height: 0; padding: 0; border-radius: 50%; border: 5px solid #fffdf6; color: #fff; background: var(--c); box-shadow: 0 3px 12px rgb(30 20 10 / 0.4); }
 #pot.water { color: #0f5f78; }
 #pot svg { display: block; width: 46px; height: 46px; margin: auto; }
 #pot::after { content: 'Shift'; position: absolute; left: 50%; top: -30px; translate: -50% 0; padding: 0 8px 1px; color: var(--ink); background: rgb(251 245 230 / 0.92); border-radius: 8px; font-size: 17px; }
-.touching #pot { bottom: calc(168px + var(--bottom)); right: calc(42px + var(--right)); }
+.touching #pot { bottom: calc(118px + var(--bottom)); right: calc(28px + var(--right)); width: 64px; height: 64px; }
+.touching #pot svg { width: 36px; height: 36px; }
 .touching #pot::after { display: none; }
 
 .ready #splash { opacity: 0; }
@@ -188,8 +191,6 @@ input[type='text'] { font: inherit; font-size: 21px; color: inherit; width: 100%
   .cover { gap: 8px; }
   #shares { width: 78px; }
   #tank { width: 70px; }
-  /* No room for it beside the arrows. */
-  #brake { right: calc(138px + var(--right)); bottom: calc(142px + var(--bottom)); }
 }
 /* Phones on their side: there's only room for two columns. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
@@ -212,8 +213,6 @@ input[type='text'] { font: inherit; font-size: 21px; color: inherit; width: 100%
   #toast { inset-block-start: 14%; }
   #shares { width: 92px; } #tank { width: 96px; }
   .touching #hint { bottom: calc(14px + var(--bottom)); max-width: 40vw; font-size: 20px; }
-  #steer { height: 100px; } #drift { width: 116px; height: 116px; } #brake { right: calc(142px + var(--right)); }
-  .touching #pot { bottom: calc(152px + var(--bottom)); right: calc(36px + var(--right)); width: 76px; height: 76px; }
   #paused .card { width: min(100%, 560px); } #paused .stack { grid-template-columns: 1fr 1fr; }
 }
 @media (min-width: 1500px) and (min-height: 850px) { .card { width: 460px; padding: 26px; gap: 18px; } }

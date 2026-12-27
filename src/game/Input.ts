@@ -6,6 +6,9 @@ const KEYS: Record<string, Control> = {
   Space: 'drift', ShiftLeft: 'use', ShiftRight: 'use', KeyE: 'use', KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
 }
 
+/** How far a thumb turns the wheel: on the grip, and drifting. An arrow is all or nothing, and any further the tyres let go by themselves. */
+const THUMB = { grip: 0.5, drift: 0.8 }
+
 /** Keys and fingers are separate sources, so letting go of one never lets go of another. */
 export class Input {
   private held = new Map<Control, Set<string>>()
@@ -68,10 +71,10 @@ export class Input {
     this.held.clear(); this.pressed.clear(); this.steer = 0
     for (const el of document.querySelectorAll('.pressed')) el.classList.remove('pressed')
   }
-  /** Call once for each step. Steering eases towards a key, more gently towards a thumb, and faster back to the middle. */
+  /** Call once for each step. Steering eases towards a key, more gently and not as far towards a thumb, and faster back to the middle. */
   controls(dt: number): Controls {
-    const target = (this.is('right') ? 1 : 0) - (this.is('left') ? 1 : 0)
-    const rate = target === 0 || Math.sign(target) === -Math.sign(this.steer) ? 9 : this.auto ? 3 : 5
+    const lock = !this.auto ? 1 : this.is('drift') ? THUMB.drift : THUMB.grip, target = ((this.is('right') ? 1 : 0) - (this.is('left') ? 1 : 0)) * lock
+    const rate = target * this.steer < 0 || Math.abs(target) < Math.abs(this.steer) ? 9 : this.auto ? 2.5 : 5
     this.steer += Math.sign(target - this.steer) * Math.min(Math.abs(target - this.steer), rate * dt)
     const brake = this.is('brake') ? 1 : 0
     return { steer: this.steer, throttle: brake ? 0 : this.auto || this.is('go') ? 1 : 0, brake, drift: this.is('drift') }

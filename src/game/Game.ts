@@ -120,7 +120,7 @@ export class Game {
   private resize() {
     const canvas = this.gl.domElement, w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
-    this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.view.resize(w, h); const touching = this.ui.root.classList.contains('touching'); this.view.thumbs = touching && h > w ? 0.22 : 0; this.view.low = touching && h <= w ? 130 / h : 0
+    this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.view.resize(w, h); const touching = this.ui.root.classList.contains('touching'); this.view.thumbs = touching && h > w ? 0.13 : 0; this.view.low = touching && h <= w ? 95 / h : 0
     if (this.board) this.render(0)
   }
   /** A fresh sheet of paper. */
